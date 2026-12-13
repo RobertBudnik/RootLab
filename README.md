@@ -18,7 +18,7 @@ i cel „poligon” (Ubuntu ARM64 z celowo podatnymi usługami).
 - Sesja trwa 2 godziny, można ją przedłużać.
 - Sieć `user-v2`, bez bridge i bez przekierowań portów. Firewall w maszynach wypuszcza ruch tylko do podsieci laboratorium.
   Uczeń ma na maszynie atakującej `sudo`, więc ten firewall chroni przed pomyłką, nie przed celowym obejściem.
-- Przeglądarka labu to tunel SSH słuchający tylko na `127.0.0.1`.
+- Strony celu otworzysz w zwykłej przeglądarce: firma `http://127.0.0.1:8000`, DVWA `http://127.0.0.1:8080` (tunel SSH tylko na `127.0.0.1`; gdy port jest zajęty, aplikacja pokaże inny). Są celowo dziurawe, więc na czas labu dostęp do nich ma każdy program na tym Macu; z sieci lokalnej są niedostępne.
 
 Bez interfejsu: `node lab/cli.js preflight|start|status|extend|destroy`.
 

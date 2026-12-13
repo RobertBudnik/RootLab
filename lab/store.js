@@ -12,14 +12,29 @@ const TASKS = new Map(PATHS.flatMap((p) => p.rooms.flatMap((r) => r.tasks.map((t
 const day = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const xpOf = (u) => Object.values(u.solved).reduce((sum, s) => sum + s.xp, 0);
 
-// Liczba kolejnych dni z rozwiązanym zadaniem, licząc od dziś (albo od wczoraj).
-function streak(u) {
-  const days = new Set(Object.values(u.solved).map((s) => day(new Date(s.at))));
-  const d = new Date();
+const TIERS = ['zero', 'basic', 'adv'];
+const activeDays = (u) => new Set(Object.values(u.solved).map((s) => day(new Date(s.at))));
+
+// Liczba dni z rozwiązanym zadaniem w bieżącej serii. Jeden opuszczony dzień na 7 jej nie przerywa;
+// dzisiejszy dzień bez zadania jeszcze się nie liczy jako opuszczony.
+function streak(u, now = new Date()) {
+  const days = activeDays(u);
+  const d = new Date(now);
   if (!days.has(day(d))) d.setDate(d.getDate() - 1);
-  let n = 0;
-  while (days.has(day(d))) { n++; d.setDate(d.getDate() - 1); }
-  return n;
+  let n = 0, lastGap = -7;
+  for (let i = 0; ; i++, d.setDate(d.getDate() - 1)) {
+    if (days.has(day(d))) n++;
+    else if (i - lastGap >= 7) lastGap = i;
+    else return n;
+  }
+}
+
+// Bieżący tydzień od poniedziałku: które dni były aktywne.
+function week(u, now = new Date()) {
+  const days = activeDays(u);
+  const d = new Date(now);
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  return Array.from({ length: 7 }, () => { const on = days.has(day(d)); d.setDate(d.getDate() + 1); return on; });
 }
 
 class Store {
@@ -39,13 +54,13 @@ class Store {
 
   get user() { return this.db.current && Object.hasOwn(this.db.users, this.db.current) ? this.db.users[this.db.current] : null; }
 
-  register(name, pass) {
+  register(name, pass, tier) {
     name = String(name).trim();
     if (!/^[\p{L}\p{N}_-]{3,20}$/u.test(name)) throw new Error('Nick: 3-20 znaków (litery, cyfry, _ i -).');
     if (String(pass).length < 6) throw new Error('Hasło musi mieć co najmniej 6 znaków.');
     if (Object.keys(this.db.users).some((n) => n.toLowerCase() === name.toLowerCase())) throw new Error('Taki nick już istnieje.');
     const salt = crypto.randomBytes(16).toString('hex');
-    this.db.users[name] = { name, salt, hash: crypto.scryptSync(String(pass), salt, 64).toString('hex'), createdAt: Date.now(), solved: {}, hints: {} };
+    this.db.users[name] = { name, salt, hash: crypto.scryptSync(String(pass), salt, 64).toString('hex'), createdAt: Date.now(), tier: TIERS.includes(tier) ? tier : 'zero', solved: {}, hints: {} };
     this.db.current = name;
     this.save();
   }
@@ -66,20 +81,23 @@ class Store {
     if (!u) return null;
     const xp = xpOf(u);
     const next = RANKS.find(([min]) => min > xp);
+    const current = RANKS.filter(([min]) => min <= xp).pop();
     return {
-      name: u.name, xp, level: Math.floor(Math.sqrt(xp / 50)) + 1, streak: streak(u),
-      rank: RANKS.filter(([min]) => min <= xp).pop()[1],
+      name: u.name, xp, streak: streak(u), week: week(u), tier: u.tier || 'zero',
+      rank: current[1], rankXp: current[0],
       next: next ? { xp: next[0], rank: next[1] } : null,
       solved: Object.keys(u.solved).filter((id) => TASKS.has(id)), hints: Object.keys(u.hints),
+      last: Object.entries(u.solved).filter(([id]) => TASKS.has(id)).sort((a, b) => b[1].at - a[1].at)[0]?.[0] || null,
     };
   }
 
   // Treść dla okna: bez odpowiedzi; podpowiedź dopiero po jej odsłonięciu.
   content() {
     const hints = this.user?.hints || {};
-    return PATHS.map((p) => ({ ...p, rooms: p.rooms.map((r) => ({ ...r, tasks: r.tasks.map((t) => ({
-      id: t.id, question: t.question, xp: TASK_XP[r.level], hint: hints[t.id] ? t.hint : null,
-    })) })) }));
+    const open = (r) => (t) => ({ id: t.id, question: t.question, xp: TASK_XP[r.level], hint: hints[t.id] ? t.hint : null });
+    return PATHS.map((p) => ({ ...p, rooms: p.rooms.map((r) => ({
+      ...r, tasks: r.tasks.map(open(r)), sections: r.sections.map((s) => ({ ...s, tasks: s.tasks.map(open(r)) })),
+    })) }));
   }
 
   hint(id) {
@@ -102,10 +120,15 @@ class Store {
     return { ok: true, xp };
   }
 
+  // Zalogowany gracz i po dwóch nad nim i pod nim.
   leaderboard() {
-    return Object.values(this.db.users)
-      .map((u) => ({ name: u.name, xp: xpOf(u), solved: Object.keys(u.solved).length, streak: streak(u), me: u.name === this.db.current }))
-      .sort((a, b) => b.xp - a.xp || a.name.localeCompare(b.name));
+    const rows = Object.values(this.db.users)
+      .map((u) => ({ name: u.name, xp: xpOf(u), me: u.name === this.db.current }))
+      .sort((a, b) => b.xp - a.xp || a.name.localeCompare(b.name))
+      .map((r, i) => ({ ...r, pos: i + 1, rank: RANKS.filter(([min]) => min <= r.xp).pop()[1] }));
+    const mine = Math.max(0, rows.findIndex((r) => r.me));
+    const from = Math.max(0, Math.min(mine - 2, rows.length - 5));
+    return rows.slice(from, from + 5);
   }
 
   // Do przyszłej strony z rankingiem: bez hasła i soli.
@@ -115,4 +138,4 @@ class Store {
   }
 }
 
-module.exports = { Store, TASKS };
+module.exports = { Store, TASKS, streak };

@@ -4,47 +4,68 @@
 <title>Pentest Academy</title>
 <link rel="stylesheet" href="../node_modules/@xterm/xterm/css/xterm.css"><link rel="stylesheet" href="style.css"></head>
 <body>
-<div class="drag"></div>
 <section id="auth" hidden>
+  <div class="drag"></div>
+  <div class="pitch">
+    <div class="logo">PentestAcademy</div>
+    <h1>Ucz się pentestingu na prawdziwych maszynach</h1>
+    <p class="mut" id="counts"></p>
+    <ul>
+      <li>Maszyna atakująca i cel uruchamiane jednym przyciskiem</li>
+      <li>Ataki tylko na własne laboratorium</li>
+      <li>XP, rangi i ranking</li>
+    </ul>
+  </div>
   <form class="card" id="authform">
-    <h1>🛡️ Pentest Academy</h1>
-    <p class="mut">Od zera do pentestera, na prawdziwych maszynach, lokalnie.</p>
-    <input class="fi" id="aname" placeholder="Nick" autocomplete="off" spellcheck="false" required>
-    <input class="fi" id="apass" type="password" placeholder="Hasło (min. 6 znaków)" required>
+    <h2 id="atitle"></h2>
+    <label for="aname">Nick</label><input class="fi" id="aname" autocomplete="off" spellcheck="false" required>
+    <label for="apass">Hasło</label><input class="fi" id="apass" type="password" placeholder="min. 6 znaków" required>
+    <div id="atier">
+      <span class="label">Twój poziom</span>
+      <div class="seg">
+        <button type="button" data-tier="zero">Od zera</button>
+        <button type="button" data-tier="basic" class="on">Znam podstawy</button>
+        <button type="button" data-tier="adv">Zaawansowany</button>
+      </div>
+    </div>
     <div class="err" id="aerr"></div>
-    <button class="btn" id="asubmit">Zaloguj</button>
-    <button type="button" class="link" id="aswitch">Nie masz konta? Zarejestruj się</button>
+    <button class="btn big" id="asubmit"></button>
+    <button type="button" class="link" id="aswitch"></button>
     <p class="mut small">Konto zapisane jest tylko na tym komputerze.</p>
   </form>
 </section>
 <div id="app" hidden>
-  <aside>
-    <div class="brand">🛡️ Pentest Academy</div>
-    <div class="player" id="player"></div>
+  <header id="top">
+    <div class="logo">PentestAcademy</div>
     <nav>
-      <button data-view="paths">🗺️ Ścieżki</button>
-      <button data-view="rank">🏆 Ranking</button>
-      <button data-view="profile">👤 Profil</button>
+      <button data-view="learn">Nauka</button>
+      <button data-view="rank">Ranking</button>
+      <button data-view="profile">Profil</button>
     </nav>
     <div class="sp"></div>
-    <button class="link" id="labbadge" hidden></button>
-    <button class="ghost" id="logout">Wyloguj</button>
-  </aside>
+    <button class="chip" id="labbadge" hidden></button>
+    <span class="chip seria" id="cstreak"></span>
+    <span class="chip xp" id="cxp"></span>
+    <button class="avatar" id="avatar" title="Profil"></button>
+  </header>
   <main id="page"></main>
   <section id="room" hidden>
-    <div id="roompane"></div>
-    <div id="labpane">
-      <header><b id="labstatus"></b><span id="labip"></span><span id="labclock"></span><span class="sp"></span>
-        <button class="btn" id="labstart">Uruchom lab</button>
-        <span id="labtools">
-          <button class="ghost" data-port="8000" title="Przeglądarka labu: strona firmy (port 8000)">🌐 Firma</button>
-          <button class="ghost" data-port="80" title="Przeglądarka labu: DVWA (port 80)">🌐 DVWA</button>
-          <button class="ghost" id="labextend">+1 h</button>
-        </span>
-        <button class="ghost danger" id="labkill">Zakończ i usuń</button></header>
-      <div class="warn" id="laberr" hidden></div>
-      <div class="card" id="labreq" hidden></div>
-      <div class="labterm"><pre id="lablog"></pre><div id="xterm" hidden></div></div>
+    <div id="roomhead"></div>
+    <div class="split">
+      <div id="roompane"></div>
+      <div id="labpane">
+        <header><b id="labstatus"></b><span id="labip"></span><span id="labclock"></span><span class="sp"></span>
+          <button class="btn" id="labstart">Uruchom lab</button>
+          <span id="labtools">
+            <button class="ghost" data-port="8000" data-name="Firma" title="Otwórz stronę firmy w przeglądarce (port 8000 celu)">Firma</button>
+            <button class="ghost" data-port="80" data-name="DVWA" title="Otwórz DVWA w przeglądarce (port 80 celu)">DVWA</button>
+            <button class="ghost" id="labextend">+1 h</button>
+          </span>
+          <button class="ghost danger" id="labkill">Zakończ i usuń</button></header>
+        <div class="warn" id="laberr" hidden></div>
+        <div class="card" id="labreq" hidden></div>
+        <div class="labterm"><pre id="lablog"></pre><div id="xterm" hidden></div></div>
+      </div>
     </div>
   </section>
 </div>

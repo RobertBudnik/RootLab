@@ -1,49 +1,56 @@
 'use strict';
-// "Przeglądarka labu": tunel SSH przez maszynę atakującą, słucha tylko na 127.0.0.1.
-const { BrowserWindow, session } = require('electron');
+// Strony celu w zwykłej przeglądarce na tym Macu: tunel SSH przez maszynę atakującą.
+// Słucha wyłącznie na 127.0.0.1, więc z sieci lokalnej nie da się tu dostać.
 const { spawn } = require('child_process');
 const net = require('net');
 const path = require('path');
 
-const open = new Set();
+// Port 80 na 127.0.0.1 wymaga uprawnień administratora, stąd 8080 dla DVWA.
+const SITES = [{ target: 8000, local: 8000 }, { target: 80, local: 8080 }];
 
-const freePort = () => new Promise((resolve, reject) => {
-  const s = net.createServer().once('error', reject).listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => resolve(port)); });
+let tunnel = null, urls = null, pending = null;
+
+const listenOn = (port) => new Promise((resolve) => {
+  const s = net.createServer().once('error', () => resolve(0)).listen(port, '127.0.0.1', () => { const p = s.address().port; s.close(() => resolve(p)); });
 });
 const listening = (port) => new Promise((resolve) => {
   const s = net.connect(port, '127.0.0.1').once('connect', () => { s.destroy(); resolve(true); }).once('error', () => resolve(false));
 });
 
-async function openBrowser(lab, targetPort) {
-  if (![80, 8000].includes(targetPort) || lab.phase !== 'running') return;
+async function start(lab) {
   const inst = await lab.find('pa-lab-attacker');
   const ip = lab.readSession()?.targetIp;
-  if (!inst || !ip) return;
-  const port = await freePort();
+  if (!inst || !ip) return null;
+  const sites = [];
+  for (const s of SITES) sites.push({ ...s, local: (await listenOn(s.local)) || (await listenOn(0)) });
   const ssh = spawn('/usr/bin/ssh', ['-F', path.join(inst.dir, 'ssh.config'), '-o', 'ControlMaster=no', '-o', 'ControlPath=none',
-    '-o', 'ExitOnForwardFailure=yes', '-N', '-L', `127.0.0.1:${port}:${ip}:${targetPort}`, `lima-${inst.name}`], { stdio: 'ignore' });
+    '-o', 'ExitOnForwardFailure=yes', '-N', ...sites.flatMap((s) => ['-L', `127.0.0.1:${s.local}:${ip}:${s.target}`]), `lima-${inst.name}`], { stdio: 'ignore' });
+  tunnel = ssh;
+  ssh.on('exit', () => { if (tunnel === ssh) { tunnel = null; urls = null; } });
   let up = false;
   for (let i = 0; i < 50 && !up && ssh.exitCode === null; i++) {
     await new Promise((r) => setTimeout(r, 100));
-    up = await listening(port);
+    up = await listening(sites[sites.length - 1].local);
   }
-  if (!up) { ssh.kill(); throw new Error('Nie udało się otworzyć tunelu do laboratorium.'); }
-
-  const origin = `http://127.0.0.1:${port}`;
-  const partition = `lab-${port}`; // osobne ciasteczka, bez dostępu do reszty aplikacji i internetu
-  session.fromPartition(partition).webRequest.onBeforeRequest((d, cb) => cb({ cancel: !d.url.startsWith(`${origin}/`) && !d.url.startsWith('devtools:') }));
-  const win = new BrowserWindow({ width: 1100, height: 780, title: `Przeglądarka labu - cel ${ip}:${targetPort}`, webPreferences: { partition, sandbox: true, contextIsolation: true } });
-  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  win.on('page-title-updated', (e) => e.preventDefault());
-  const entry = { win, ssh };
-  open.add(entry);
-  win.on('closed', () => { ssh.kill(); open.delete(entry); });
-  win.loadURL(`${origin}/`);
+  if (!up || tunnel !== ssh) { ssh.kill(); throw new Error('Nie udało się otworzyć tunelu do laboratorium.'); }
+  urls = Object.fromEntries(sites.map((s) => [s.target, `http://127.0.0.1:${s.local}/`]));
+  return urls;
 }
 
-function closeBrowsers() {
-  for (const { win, ssh } of open) { ssh.kill(); if (!win.isDestroyed()) win.destroy(); }
-  open.clear();
+// Zwraca adresy { port celu: url }, a gdy trzeba, najpierw otwiera tunel.
+function openSites(lab) {
+  if (urls) return Promise.resolve(urls);
+  if (lab.phase !== 'running') return Promise.resolve(null);
+  pending ||= start(lab).finally(() => { pending = null; });
+  return pending;
 }
 
-module.exports = { openBrowser, closeBrowsers };
+function closeSites() {
+  const ssh = tunnel;
+  tunnel = null; urls = null;
+  ssh?.kill();
+}
+
+const siteUrls = () => urls;
+
+module.exports = { openSites, closeSites, siteUrls };

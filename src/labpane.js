@@ -5,7 +5,7 @@ window.LabPane = (() => {
   let st = { phase: 'idle', log: [] }, pre, term, fit, connected = false, visible = false, listener = () => {};
 
   function makeTerm() {
-    term = new Terminal({ fontFamily: 'ui-monospace, Menlo, monospace', fontSize: 13, cursorBlink: true, theme: { background: '#05080c' } });
+    term = new Terminal({ fontFamily: 'ui-monospace, Menlo, monospace', fontSize: 13, cursorBlink: true, theme: { background: '#0b101c', cursor: '#a3ea2a' } });
     fit = new FitAddon.FitAddon();
     term.loadAddon(fit);
     term.open($('#xterm'));
@@ -35,10 +35,14 @@ window.LabPane = (() => {
   function render() {
     const labels = { idle: 'Lab wyłączony', building: 'Przygotowuję maszyny (tylko za pierwszym razem, kilka-kilkanaście minut)...', starting: 'Uruchamiam lab...', running: 'Lab działa', destroying: 'Usuwam maszyny robocze...' };
     const running = st.phase === 'running';
-    $('#labstatus').textContent = labels[st.phase];
+    $('#labstatus').textContent = running ? '' : labels[st.phase];
     $('#labip').innerHTML = running ? `Cel: <code>${esc(st.session.targetIp)}</code>` : '';
     $('#labstart').hidden = st.phase !== 'idle';
     $('#labtools').hidden = !running;
+    document.querySelectorAll('#labtools [data-port]').forEach((b) => {
+      const url = st.sites?.[b.dataset.port];
+      b.textContent = `${b.dataset.name}${url ? ` · ${new URL(url).host}` : ''} ↗`;
+    });
     $('#labkill').hidden = !(running || st.phase === 'building' || st.phase === 'starting' || (st.phase === 'idle' && st.error));
     $('#laberr').hidden = !st.error; $('#laberr').textContent = st.error || '';
     $('#labreq').hidden = !(st.phase === 'idle' && pre && !(pre.ok && pre.built));

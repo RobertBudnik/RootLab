@@ -2,7 +2,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 const on = (channel) => (fn) => ipcRenderer.on(channel, (_e, d) => fn(d));
 contextBridge.exposeInMainWorld('lab', {
   user: () => ipcRenderer.invoke('user:get'),
-  register: (name, pass) => ipcRenderer.invoke('user:register', name, pass),
+  register: (name, pass, tier) => ipcRenderer.invoke('user:register', name, pass, tier),
   login: (name, pass) => ipcRenderer.invoke('user:login', name, pass),
   logout: () => ipcRenderer.invoke('user:logout'),
   hint: (id) => ipcRenderer.invoke('user:hint', id),

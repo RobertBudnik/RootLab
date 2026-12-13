@@ -1,12 +1,12 @@
 'use strict';
 // Most między orkiestratorem a oknem: IPC, terminal (node-pty), zadania, sprzątanie przy wyjściu.
-const { app, ipcMain, dialog, powerMonitor, BrowserWindow } = require('electron');
+const { app, ipcMain, dialog, powerMonitor, shell, BrowserWindow } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const pty = require('node-pty');
 const { Lab } = require('./orchestrator');
 const { Store } = require('./store');
-const { openBrowser, closeBrowsers } = require('./browser');
+const { openSites, closeSites, siteUrls } = require('./browser');
 
 const unpacked = (p) => p.replace('app.asar', 'app.asar.unpacked'); // limactl nie czyta z asar
 
@@ -19,15 +19,20 @@ module.exports = function registerLab() {
   const send = (channel, data) => BrowserWindow.getAllWindows().forEach((w) => w.webContents.send(channel, data));
   const closeTerm = () => { const t = term; term = null; t?.kill(); };
   lab.on('log', (l) => { logLines = [...logLines, l].slice(-200); send('lab:log', l); });
-  lab.on('change', () => { if (lab.phase !== 'running') { closeTerm(); closeBrowsers(); } send('lab:change'); });
+  lab.on('change', () => {
+    if (lab.phase !== 'running') { closeTerm(); closeSites(); }
+    else openSites(lab).then(() => send('lab:change')).catch((e) => send('lab:log', e.message));
+    send('lab:change');
+  });
+  app.on('will-quit', closeSites);
 
-  const state = () => ({ phase: lab.phase, error: lab.error, session: lab.readSession(), log: logLines });
+  const state = () => ({ phase: lab.phase, error: lab.error, session: lab.readSession(), log: logLines, sites: siteUrls() });
 
   // Konta: błędy walidacji wracają jako tekst, żeby pokazać je w formularzu.
   const account = () => ({ profile: store.profile(), paths: store.content() });
   const attempt = (fn) => { try { fn(); return account(); } catch (e) { return { error: e.message }; } };
   ipcMain.handle('user:get', account);
-  ipcMain.handle('user:register', (_e, name, pass) => attempt(() => store.register(name, pass)));
+  ipcMain.handle('user:register', (_e, name, pass, tier) => attempt(() => store.register(name, pass, tier)));
   ipcMain.handle('user:login', (_e, name, pass) => attempt(() => store.login(name, pass)));
   ipcMain.handle('user:logout', () => attempt(() => store.logout()));
   ipcMain.handle('user:hint', (_e, id) => attempt(() => store.hint(id)));
@@ -42,7 +47,11 @@ module.exports = function registerLab() {
     return true;
   });
   ipcMain.handle('lab:browser', async (_e, port) => {
-    try { await openBrowser(lab, port); return null; } catch (e) { return e.message; }
+    try {
+      const url = (await openSites(lab))?.[port];
+      if (url) await shell.openExternal(url);
+      return null;
+    } catch (e) { return e.message; }
   });
   ipcMain.handle('lab:state', state);
   ipcMain.handle('lab:preflight', () => lab.preflight());
