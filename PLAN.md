@@ -3,7 +3,11 @@
 Dokument dla nowej sesji Claude Code uruchomionej LOKALNIE na Macu użytkownika (folder tego repozytorium).
 Język użytkownika: polski. Teksty w aplikacji po polsku, z angielskimi nazwami narzędzi (nmap, grep...).
 
-## Stan obecny (już w repozytorium)
+## Stan obecny (2026-12-13)
+- Aplikacja w całości oparta na żywym labie: `lab/content.js` (5 ścieżek, 19 pokoi, 55 zadań), konta lokalne i ranking (`lab/store.js`), jeden cel „poligon” (`lab/scenarios/poligon`). Symulacje usunięte (tag `symulacje-v1`).
+- Następne: podpis .dmg, ranking online (weryfikacja odpowiedzi po stronie serwera), XSS i Burp (pulpit VNC).
+
+## Stan sprzed przebudowy (historyczne)
 - Aplikacja Electron (`main.js`, `src/`): 25 modułów (lekcja + symulowany lab + quiz), tryb CTF (14 zadań z wirtualnym shellem w `src/vsh.js`, flagi sprawdzane SHA-256), postępy w localStorage.
 - Ikona w `build/`, budowanie: `npm install && npm start`, `npm run dist` (dmg + zip).
 - Wszystkie obecne laby to SYMULACJE w pamięci (regexy komend), bez prawdziwych maszyn.

@@ -21,7 +21,9 @@
       "target": [
         "dmg",
         "zip"
-      ]
+      ],
+      "identity": "-",
+      "hardenedRuntime": false
     },
     "files": [
       "main.js",

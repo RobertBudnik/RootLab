@@ -1,13 +1,20 @@
 const { contextBridge, ipcRenderer } = require('electron');
 const on = (channel) => (fn) => ipcRenderer.on(channel, (_e, d) => fn(d));
 contextBridge.exposeInMainWorld('lab', {
-  scenario: () => ipcRenderer.invoke('lab:scenario'),
+  user: () => ipcRenderer.invoke('user:get'),
+  register: (name, pass) => ipcRenderer.invoke('user:register', name, pass),
+  login: (name, pass) => ipcRenderer.invoke('user:login', name, pass),
+  logout: () => ipcRenderer.invoke('user:logout'),
+  hint: (id) => ipcRenderer.invoke('user:hint', id),
+  answer: (id, text) => ipcRenderer.invoke('user:answer', id, text),
+  leaderboard: () => ipcRenderer.invoke('user:leaderboard'),
+  exportProfile: () => ipcRenderer.invoke('user:export'),
+  browser: (port) => ipcRenderer.invoke('lab:browser', port),
   preflight: () => ipcRenderer.invoke('lab:preflight'),
   state: () => ipcRenderer.invoke('lab:state'),
   start: () => ipcRenderer.invoke('lab:start'),
   extend: () => ipcRenderer.invoke('lab:extend'),
   destroy: () => ipcRenderer.invoke('lab:destroy'),
-  check: (id, answer) => ipcRenderer.invoke('lab:check', id, answer),
   onLog: on('lab:log'),
   onChange: on('lab:change'),
   termOpen: (cols, rows) => ipcRenderer.invoke('term:open', cols, rows),

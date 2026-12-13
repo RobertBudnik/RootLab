@@ -36,7 +36,7 @@ function findBin(name, extra = []) {
 class Lab extends EventEmitter {
   constructor({ scenarioDir, dataDir, sessionMs = SESSION_MS } = {}) {
     super();
-    this.scenarioDir = scenarioDir || path.join(__dirname, 'scenarios', 'web-dvwa');
+    this.scenarioDir = scenarioDir || path.join(__dirname, 'scenarios', 'poligon');
     this.dataDir = dataDir || path.join(os.homedir(), 'Library', 'Application Support', 'pentest-academy-lab');
     this.sessionFile = path.join(this.dataDir, 'session.json');
     this.sessionMs = sessionMs;
@@ -92,7 +92,7 @@ class Lab extends EventEmitter {
     const ramGb = Math.round(os.totalmem() / 2 ** 30);
     const { stdout } = await this.run('/usr/bin/sw_vers', ['-productVersion'], { quiet: true });
     const macos = parseFloat(stdout);
-    const built = ROLES.every((r) => fs.existsSync(this.baseReadyFile(r)));
+    const built = ROLES.every((r) => this.baseReady(r));
     const checks = [
       { ok: os.arch() === 'arm64', label: 'Mac z Apple Silicon (M1 lub nowszy)' },
       { ok: macos >= MIN_MACOS, label: `macOS ${MIN_MACOS} lub nowszy (masz ${stdout.trim()})` },
@@ -169,18 +169,32 @@ class Lab extends EventEmitter {
     this.log(`Przypięty obraz "${role}" zniknął z serwera. Używam aktualnego z ${f.dir}`);
     fs.mkdirSync(this.dataDir, { recursive: true });
     const patched = path.join(this.dataDir, `${role}.yaml`);
-    fs.writeFileSync(patched, text.replace(url, f.dir + f.file).replace(/digest: "[^"]+"/, `digest: "${f.algo}:${sum}"`));
+    const absolute = text.replace(/^( {2}file: )(\S+)$/gm, (_m, key, file) => key + JSON.stringify(path.join(this.scenarioDir, file)));
+    fs.writeFileSync(patched, absolute.replace(url, f.dir + f.file).replace(/digest: "[^"]+"/, `digest: "${f.algo}:${sum}"`));
     return patched;
   }
 
   // Obraz bazowy jest gotowy dopiero, gdy provisioning zostawił znacznik i VM została zatrzymana.
   baseReadyFile(role) { return path.join(this.dataDir, `${base(role)}.ready`); }
 
+  // Odcisk szablonu i dołączonych plików: po aktualizacji aplikacji baza budowana jest od nowa.
+  fingerprint(role) {
+    const text = fs.readFileSync(path.join(this.scenarioDir, `${role}.yaml`), 'utf8');
+    const hash = crypto.createHash('sha256').update(text);
+    for (const [, file] of text.matchAll(/^ {2}file: (\S+)$/gm)) hash.update(fs.readFileSync(path.join(this.scenarioDir, file)));
+    return hash.digest('hex');
+  }
+
+  baseReady(role) {
+    try { return fs.readFileSync(this.baseReadyFile(role), 'utf8') === this.fingerprint(role); } catch { return false; }
+  }
+
   async ensureBase(role) {
     const name = base(role);
     const inst = await this.find(name);
-    if (inst && fs.existsSync(this.baseReadyFile(role))) return;
-    if (inst) await this.remove(name); // niedokończona budowa - od zera
+    if (inst && this.baseReady(role)) return;
+    await this.remove(lab(role)); // kopia ze starej bazy
+    if (inst) await this.remove(name); // niedokończona albo nieaktualna - od zera
     this.checkCancel();
     this.log(`Buduję maszynę bazową "${role}" (tylko przy pierwszym uruchomieniu)...`);
     const t0 = Date.now();
@@ -192,7 +206,7 @@ class Lab extends EventEmitter {
     }
     await this.limactl(['stop', name]);
     fs.mkdirSync(this.dataDir, { recursive: true });
-    fs.writeFileSync(this.baseReadyFile(role), new Date().toISOString());
+    fs.writeFileSync(this.baseReadyFile(role), this.fingerprint(role));
     this.log(`Baza "${role}" gotowa w ${Math.round((Date.now() - t0) / 1000)} s.`);
   }
 
@@ -246,11 +260,11 @@ class Lab extends EventEmitter {
     const ip = await this.labIp('target');
     for (let i = 0; i < 30; i++) {
       this.checkCancel();
-      const r = await this.shell(lab('attacker'), `curl -fsS -m 3 -o /dev/null http://${ip}/login.php`, { allowFail: true });
+      const r = await this.shell(lab('attacker'), `curl -fsS -m 3 -o /dev/null http://${ip}/login.php && curl -fsS -m 3 -o /dev/null http://${ip}:8000/`, { allowFail: true });
       if (r.code === 0) return ip;
       await new Promise((res) => setTimeout(res, 2000));
     }
-    throw new Error(`DVWA na ${ip} nie odpowiada z maszyny atakującej.`);
+    throw new Error(`Cel ${ip} nie odpowiada z maszyny atakującej.`);
   }
 
   arm(expiresAt) {
@@ -281,7 +295,7 @@ class Lab extends EventEmitter {
     try {
       for (const role of ROLES) {
         await this.remove(lab(role));
-        if (!fs.existsSync(this.baseReadyFile(role))) await this.remove(base(role));
+        if (!this.baseReady(role)) await this.remove(base(role));
       }
       this.clearSession();
     } finally {
@@ -296,7 +310,7 @@ class Lab extends EventEmitter {
     const s = this.readSession();
     const labs = (await this.list()).filter((i) => this.isOwned(i) && i.name.startsWith('pa-lab-'));
     if (!labs.length) { this.clearSession(); return; }
-    if (s && s.expiresAt > Date.now() && labs.length === ROLES.length && labs.every((i) => i.status === 'Running')) {
+    if (s && s.expiresAt > Date.now() && ROLES.every((r) => this.baseReady(r)) && labs.length === ROLES.length && labs.every((i) => i.status === 'Running')) {
       this.arm(s.expiresAt);
       this.setPhase('running');
     } else {

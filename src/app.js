@@ -1,138 +1,136 @@
+// Interfejs: logowanie, ścieżki, pokoje, ranking, profil. Treść i postępy trzyma proces główny.
 (() => {
-const KEY = 'pentest-academy-v1';
-let S; try { S = JSON.parse(localStorage.getItem(KEY) || '{"p":{}}'); } catch (e) { S = { p:{} }; }
-S.ctf ||= { solved:{}, hint:{} };
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
-const prog = id => (S.p[id] ||= { lesson:false, lab:0, quiz:false });
-const labDone = m => prog(m.id).lab >= m.lab.tasks.length;
-const modDone = m => prog(m.id).lesson && labDone(m) && prog(m.id).quiz;
-const XP = m => (prog(m.id).lesson?20:0) + prog(m.id).lab*15 + (prog(m.id).quiz?40:0);
-const $ = s => document.querySelector(s);
-const esc = t => t.replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
-let cur = null, tab = 'lesson';
+const $ = (s) => document.querySelector(s);
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const LEVELS = { 1: 'Poziom 1 · Początkujący', 2: 'Poziom 2 · Średni', 3: 'Poziom 3 · Zaawansowany' };
+const days = (n) => `${n} ${n === 1 ? 'dzień' : 'dni'}`;
+let profile = null, paths = [], view = 'paths', roomId = null, ip = null, registering = false;
 
-function nav() {
-  const ctfPts = () => CTF.reduce((t,c)=>t+(S.ctf.solved[c.id]||0),0);
-  let h = `<div class="item ${cur==='__ctf'?'on':''}" id="ctfnav">🚩 Tryb CTF<span class="ck">${Object.keys(S.ctf.solved).length}/${CTF.length}</span></div>`;
-  STAGES.forEach(st => {
-    h += `<div class="stg" style="color:${st.color}">${st.name}</div>`;
-    MODULES.filter(m => m.stage === st.id).forEach(m =>
-      h += `<div class="item ${cur===m.id?'on':''}" data-id="${m.id}">${m.icon} ${m.title}${modDone(m)?'<span class="ck">✔</span>':''}</div>`);
+const rooms = () => paths.flatMap((p) => p.rooms);
+const solved = (id) => profile.solved.includes(id);
+const done = (r) => r.tasks.filter((t) => solved(t.id)).length;
+const bar = (n, all) => `<div class="bar"><i data-w="${all ? Math.round((n / all) * 100) : 0}"></i></div>`;
+// Szerokość paska ustawiana z JS.
+const paint = () => document.querySelectorAll('.bar i[data-w]').forEach((i) => { i.style.width = `${i.dataset.w}%`; });
+
+function apply(data) { profile = data.profile; paths = data.paths; }
+
+function shell() {
+  $('#auth').hidden = !!profile;
+  $('#app').hidden = !profile;
+  if (!profile) { LabPane.show(false); return; }
+  const prevXp = profile.next ? profile.next.xp : profile.xp;
+  $('#player').innerHTML = `<b>${esc(profile.name)}</b><div class="mut small">${esc(profile.rank)} · poziom ${profile.level}</div>
+    ${bar(profile.xp, prevXp)}<div class="small">⭐ ${profile.xp} XP · 🔥 ${days(profile.streak)}</div>
+    ${profile.next ? `<div class="mut small">Następna ranga: ${esc(profile.next.rank)} (${profile.next.xp} XP)</div>` : ''}`;
+  document.querySelectorAll('nav button').forEach((b) => b.classList.toggle('on', b.dataset.view === view || (view === 'room' && b.dataset.view === 'paths')));
+  $('#page').hidden = view === 'room';
+  $('#room').hidden = view !== 'room';
+  paint();
+}
+
+function showPaths() {
+  view = 'paths';
+  const next = rooms().find((r) => done(r) < r.tasks.length);
+  $('#page').innerHTML = `<h1>Ścieżki</h1><p class="mut">Idź po kolei albo wejdź do dowolnego pokoju. Każdy ćwiczysz na żywym labie.</p>
+    ${next ? `<button class="tile next" data-room="${next.id}"><b>▶ Kontynuuj: ${esc(next.title)}</b><span>${LEVELS[next.level]} · ok. ${next.minutes} min</span></button>` : '<div class="card">🎉 Wszystkie pokoje ukończone.</div>'}
+    ${paths.map((p) => {
+      const all = p.rooms.reduce((n, r) => n + r.tasks.length, 0), n = p.rooms.reduce((sum, r) => sum + done(r), 0);
+      return `<section class="path"><h2>${p.icon} ${esc(p.title)} <span class="mut small">${n}/${all}</span></h2><p class="mut">${esc(p.desc)}</p>${bar(n, all)}
+        <div class="grid">${p.rooms.map((r) => `<button class="tile ${done(r) === r.tasks.length ? 'full' : ''}" data-room="${r.id}">
+          <span class="lvl l${r.level}">${LEVELS[r.level]}</span><b>${esc(r.title)}</b>
+          <span>${done(r)}/${r.tasks.length} zadań · ok. ${r.minutes} min ${done(r) === r.tasks.length ? '✔' : ''}</span></button>`).join('')}</div></section>`;
+    }).join('')}`;
+  document.querySelectorAll('[data-room]').forEach((b) => { b.onclick = () => openRoom(b.dataset.room); });
+  LabPane.show(false); shell();
+}
+
+function roomPane() {
+  const r = rooms().find((x) => x.id === roomId);
+  const fill = (t) => (ip ? t.replaceAll('{IP}', ip) : t.replaceAll('{IP}', '&lt;IP&gt;'));
+  const typed = {}, errors = {};
+  document.querySelectorAll('#roompane [data-task] .err').forEach((e) => { errors[e.closest('[data-task]').dataset.task] = e.textContent; });
+  document.querySelectorAll('#roompane [data-task] input').forEach((i) => { typed[i.closest('[data-task]').dataset.task] = i.value; });
+  const scroll = $('#roompane').scrollTop;
+  $('#roompane').innerHTML = `<button class="link" id="back">← Ścieżki</button>
+    <span class="lvl l${r.level}">${LEVELS[r.level]}</span><h2>${esc(r.title)}</h2>${bar(done(r), r.tasks.length)}
+    <div class="theory">${fill(r.theory)}</div><h3>Zadania</h3>
+    ${r.tasks.map((t, i) => `<div class="card task ${solved(t.id) ? 'solved' : ''}" data-task="${t.id}">
+      <div><b>${solved(t.id) ? '✔' : `${i + 1}.`}</b> ${fill(esc(t.question))} <span class="mut small">${t.xp} XP</span></div>
+      ${solved(t.id) ? '' : `<form><input class="fi" placeholder="Odpowiedź" autocomplete="off" spellcheck="false"><button class="btn">Sprawdź</button></form>
+      ${t.hint ? `<div class="hint">💡 ${fill(esc(t.hint))}</div>` : '<button class="link hintbtn">Podpowiedź (połowa XP)</button>'}<div class="err"></div>`}
+    </div>`).join('')}`;
+  $('#roompane').scrollTop = scroll;
+  $('#back').onclick = showPaths;
+  document.querySelectorAll('#roompane [data-task]').forEach((card) => {
+    const id = card.dataset.task, form = card.querySelector('form');
+    if (!form) return;
+    form.querySelector('input').value = typed[id] || '';
+    card.querySelector('.err').textContent = errors[id] || '';
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      const res = await lab.answer(id, form.querySelector('input').value);
+      if (!res.ok) { card.querySelector('.err').textContent = 'Jeszcze nie. Spróbuj ponownie.'; return; }
+      apply(res); roomPane(); shell();
+    };
+    const hb = card.querySelector('.hintbtn');
+    if (hb) hb.onclick = async () => { apply(await lab.hint(id)); roomPane(); paint(); };
   });
-  $('#nav').innerHTML = h;
-  document.querySelectorAll('.item[data-id]').forEach(e => e.onclick = () => open(e.dataset.id));
-  $('#ctfnav').onclick = ctfHome;
-  const xp = MODULES.reduce((a,m)=>a+XP(m),0) + ctfPts(), done = MODULES.filter(modDone).length;
-  $('#xp').textContent = `⭐ ${xp} XP · ${rank(xp)}`;
-  $('#pbar').style.width = (done/MODULES.length*100)+'%';
-  $('#ptxt').textContent = `${done} / ${MODULES.length} modułów ukończonych`;
-}
-const rank = xp => xp<100?'Nowicjusz':xp<400?'Adept':xp<800?'Junior Analyst':xp<1100?'Junior Pentester':'Pentester';
-
-function home() {
-  cur = null; nav();
-  const next = MODULES.find(m => !modDone(m));
-  $('#main').innerHTML = `<h1>Witaj w Pentest Academy</h1>
-  <div class="sub">Od zera do pentestera: ${MODULES.length} modułów, lekcje + symulowane laby + quizy.</div>
-  <div class="warn">⚖️ Wszystkie ćwiczenia to <b>bezpieczne symulacje</b>. Prawdziwe testy wolno wykonywać wyłącznie na własnych systemach lub za pisemną zgodą właściciela.</div>
-  ${next?`<h2>Kontynuuj</h2><div class="grid"><div class="tile" data-id="${next.id}"><b>${next.icon} ${next.title}</b><span>${next.intro}</span></div></div>`:'<h2>🎉 Ukończyłeś kurs! Czas na TryHackMe, CTF-y i certyfikaty.</h2>'}
-  <div class="grid" style="margin-top:12px"><div class="tile" id="ctft"><b>🚩 Tryb CTF</b><span>${CTF.length} zadań z flagami · wpisz flagę, zdobywaj punkty</span></div></div><h2>Cała ścieżka</h2>` + STAGES.map(st => `<h3 style="color:${st.color}">${st.name}</h3><div class="grid">` +
-    MODULES.filter(m=>m.stage===st.id).map(m=>`<div class="tile" data-id="${m.id}"><b>${m.icon} ${m.title} ${modDone(m)?'✔':''}</b><span>${XP(m)} XP</span></div>`).join('')+'</div>').join('');
-  document.querySelectorAll('.tile[data-id]').forEach(e => e.onclick = () => open(e.dataset.id));
-  const ct = $('#ctft'); if (ct) ct.onclick = ctfHome;
+  paint();
 }
 
-function open(id, t='lesson') { cur = id; tab = t; render(); }
-function render() {
-  const m = MODULES.find(x => x.id === cur), p = prog(m.id); nav();
-  const tabs = [['lesson','📖 Lekcja',p.lesson],['lab','🖥️ Lab',labDone(m)],['quiz','✅ Quiz',p.quiz]]
-    .map(([k,n,d]) => `<div class="tab ${tab===k?'on':''}" data-t="${k}">${n}${d?'<span class="d">✔</span>':''}</div>`).join('');
-  $('#main').innerHTML = `<h1>${m.icon} ${m.title}</h1><div class="sub">${m.intro}</div><div class="tabs">${tabs}</div><div id="body"></div>`;
-  document.querySelectorAll('.tab').forEach(e => e.onclick = () => { tab = e.dataset.t; render(); });
-  ({lesson:lesson,lab:lab,quiz:quiz})[tab](m);
-}
-function lesson(m) {
-  $('#body').innerHTML = m.lessons.map(l => `<div class="card"><h3>${l.h}</h3>${l.body}</div>`).join('') +
-    `<button class="btn" id="ok" ${prog(m.id).lesson?'disabled':''}>${prog(m.id).lesson?'Przeczytane ✔':'Oznacz jako przeczytane (+20 XP)'}</button>`;
-  $('#ok').onclick = () => { prog(m.id).lesson = true; save(); render(); };
-}
-function lab(m) {
-  const p = prog(m.id);
-  const tasks = () => m.lab.tasks.map((t,i) => `<div class="task ${i<p.lab?'done':''}">${i<p.lab?'✔':'▶'} ${t.say}</div>`).join('');
-  $('#body').innerHTML = `<div class="card"><h3>Zadania</h3><div>${m.lab.intro}</div><div id="tasks">${tasks()}</div></div>
-  <div class="term"><div id="out">Symulowany terminal. Wpisz komendę i naciśnij Enter. Wpisz <b>hint</b>, jeśli utkniesz.\n</div>
-  <div class="pr"><span>student@lab:~$</span><input id="cmd" autofocus autocomplete="off" spellcheck="false"></div></div>`;
-  const out = $('#out'), inp = $('#cmd'); const print = s => { out.innerHTML += esc(s)+'\n'; out.scrollTop = out.scrollHeight; };
-  inp.focus();
-  inp.onkeydown = e => {
-    if (e.key !== 'Enter') return;
-    const c = inp.value.trim(); inp.value = ''; if (!c) return; print('$ ' + c);
-    const t = m.lab.tasks[p.lab];
-    if (c === 'hint') return print(t ? '💡 ' + t.hint : 'Lab ukończony!');
-    if (c === 'clear') { out.innerHTML = ''; return; }
-    if (!t) return print('Lab już ukończony ✔ - przejdź do quizu.');
-    if (t.match.test(c)) { print(t.out); p.lab++; save(); $('#tasks').innerHTML = tasks(); nav();
-      if (p.lab >= m.lab.tasks.length) print('\n🎉 Lab ukończony! (+' + m.lab.tasks.length*15 + ' XP)'); }
-    else print('(symulacja) Nie to polecenie - spróbuj tego z zadania lub wpisz "hint".');
-  };
-}
-function quiz(m) {
-  let i = 0, good = 0;
-  const step = () => {
-    if (i >= m.quiz.length) {
-      const pass = good === m.quiz.length;
-      if (pass) { prog(m.id).quiz = true; save(); nav(); }
-      $('#body').innerHTML = `<div class="card"><h3>${pass?'🎉 Zaliczone!':'Spróbuj ponownie'}</h3>Wynik: ${good}/${m.quiz.length}${pass?' (+40 XP)':' - potrzeba wszystkich poprawnych.'}</div>
-      <button class="btn" id="nx">${pass?'Następny moduł →':'Powtórz quiz'}</button>`;
-      $('#nx').onclick = () => { if (!pass) return quiz(m); const nx = MODULES[MODULES.indexOf(m)+1]; nx ? open(nx.id) : home(); };
-      return;
-    }
-    const q = m.quiz[i];
-    $('#body').innerHTML = `<div class="card"><h3>Pytanie ${i+1}/${m.quiz.length}</h3>${q.q}${q.a.map((a,k)=>`<button class="opt" data-k="${k}">${a}</button>`).join('')}<div class="why" id="why"></div></div>`;
-    document.querySelectorAll('.opt').forEach(b => b.onclick = () => {
-      const k = +b.dataset.k; document.querySelectorAll('.opt').forEach(o => o.disabled = true);
-      b.classList.add(k===q.c?'ok':'no'); if (k!==q.c) document.querySelectorAll('.opt')[q.c].classList.add('ok'); else good++;
-      $('#why').textContent = q.why; setTimeout(() => { i++; step(); }, 1600);
-    });
-  };
-  step();
+function openRoom(id) {
+  view = 'room'; roomId = id;
+  $('#roompane').innerHTML = '';
+  roomPane(); shell();
+  $('#roompane').scrollTop = 0;
+  LabPane.show(true);
 }
 
-const CATDESC = {Start:'Rozgrzewka.',Linux:'Poruszanie się po systemie plików.',Crypto:'Kodowanie, szyfry i hashe.',Web:'Analiza stron i ciasteczek.',Forensics:'Analiza logów i wiadomości.',Network:'Analiza ruchu sieciowego.',Reverse:'Co kryje się w pliku binarnym.'};
-const sha256 = async t => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))].map(b=>b.toString(16).padStart(2,'0')).join('');
-function ctfHome() {
-  cur = '__ctf'; nav();
-  const pts = CTF.reduce((t,c)=>t+(S.ctf.solved[c.id]||0),0), max = CTF.reduce((t,c)=>t+c.pts,0);
-  const cats = [...new Set(CTF.map(c=>c.cat))];
-  $('#main').innerHTML = `<h1>🚩 Tryb CTF</h1><div class="sub">Capture The Flag: znajdź flagę w formacie <code>FLAG{...}</code>. ${Object.keys(S.ctf.solved).length}/${CTF.length} zadań · ${pts}/${max} pkt</div>
-  <div class="warn">Każde zadanie to bezpieczna, zamknięta symulacja z własnym wirtualnym terminalem. Wpisz <code>help</code>, żeby zobaczyć dostępne komendy.</div>` +
-  cats.map(cat => `<h3>${cat} <span style="color:var(--mut);font-weight:400;font-size:13px">${CATDESC[cat]||''}</span></h3><div class="grid">` +
-    CTF.filter(c=>c.cat===cat).map(c=>`<div class="tile" data-c="${c.id}"><b>${c.title} ${S.ctf.solved[c.id]!==undefined?'✔':''}</b><span>${c.pts} pkt</span></div>`).join('')+'</div>').join('');
-  document.querySelectorAll('.tile[data-c]').forEach(e => e.onclick = () => ctfOpen(e.dataset.c));
+async function showRank() {
+  view = 'rank';
+  const rows = await lab.leaderboard();
+  $('#page').innerHTML = `<h1>Ranking</h1><p class="mut">Konta na tym komputerze. Ranking online pojawi się razem ze stroną WWW.</p>
+    <table><tr><th>#</th><th>Gracz</th><th>XP</th><th>Zadania</th><th>Seria</th></tr>
+    ${rows.map((u, i) => `<tr class="${u.me ? 'me' : ''}"><td>${['🥇', '🥈', '🥉'][i] || i + 1}</td><td>${esc(u.name)}</td><td>${u.xp}</td><td>${u.solved}</td><td>🔥 ${u.streak}</td></tr>`).join('')}</table>`;
+  LabPane.show(false); shell();
 }
-function ctfOpen(id) {
-  cur = '__ctf'; const c = CTF.find(x=>x.id===id), sh = makeShell(c.fs), solved = S.ctf.solved[id] !== undefined;
-  const cost = Math.max(5, Math.round(c.pts*0.25));
-  $('#main').innerHTML = `<h1>🚩 ${c.title}</h1><div class="sub">${c.cat} · ${c.pts} pkt ${solved?'· ✔ rozwiązane':''}</div>
-  <div class="card"><h3>Zadanie</h3>W wirtualnym środowisku jest ukryta flaga <code>FLAG{...}</code>. Znajdź ją, używając terminala.
-  <div class="why">Pliki w środowisku: <code>${Object.keys(c.fs).join('</code> <code>')}</code></div></div>
-  <div class="term"><div id="out">Wirtualny terminal CTF. Wpisz help.\n</div><div class="pr"><span>ctf@lab:~$</span><input id="cmd" autocomplete="off" spellcheck="false"></div></div>
-  <div class="card" style="margin-top:14px"><h3>Zgłoś flagę</h3><input id="flag" placeholder="FLAG{...}" class="fi"><button class="btn" id="sub">Sprawdź</button> <button class="ghost" id="hint" style="padding:9px 14px">Podpowiedź (−${cost} pkt)</button><div id="res" class="why" style="margin-top:8px"></div></div>
-  <button class="ghost" id="back" style="padding:8px 14px">← Wszystkie zadania</button>`;
-  const out = $('#out'), inp = $('#cmd'); inp.focus();
-  const print = t => { out.innerHTML += esc(String(t)) + '\n'; out.scrollTop = out.scrollHeight; };
-  inp.onkeydown = e => { if (e.key !== 'Enter') return; const v = inp.value.trim(); inp.value = ''; if (!v) return; print('$ ' + v); if (v === 'clear') { out.innerHTML = ''; return; } print(sh(v)); };
-  $('#hint').onclick = () => { if (!S.ctf.hint[id]) { S.ctf.hint[id] = true; save(); } $('#res').textContent = '💡 ' + c.hint; };
-  if (S.ctf.hint[id]) $('#res').textContent = '💡 ' + c.hint;
-  $('#sub').onclick = async () => {
-    const v = $('#flag').value.trim(); if (!v) return;
-    if (await sha256(v) === c.flagHash) {
-      if (S.ctf.solved[id] === undefined) { S.ctf.solved[id] = S.ctf.hint[id] ? Math.max(5, c.pts - cost) : c.pts; save(); nav(); }
-      $('#res').innerHTML = `✅ <b>Poprawnie!</b> +${S.ctf.solved[id]} pkt`;
-    } else $('#res').textContent = '❌ To nie ta flaga. Szukaj dalej.';
-  };
-  $('#back').onclick = ctfHome;
+
+function showProfile() {
+  view = 'profile';
+  $('#page').innerHTML = `<h1>${esc(profile.name)}</h1><p class="mut">${esc(profile.rank)} · poziom ${profile.level} · ${profile.xp} XP · ${profile.solved.length} rozwiązanych zadań</p>
+    ${paths.map((p) => {
+      const all = p.rooms.reduce((n, r) => n + r.tasks.length, 0), n = p.rooms.reduce((sum, r) => sum + done(r), 0);
+      return `<div class="card"><b>${p.icon} ${esc(p.title)}</b> <span class="mut">${n}/${all}</span>${bar(n, all)}</div>`;
+    }).join('')}
+    <button class="btn" id="export">Eksportuj profil (JSON)</button> <span class="mut small">Bez hasła. Przyda się, gdy powstanie strona z rankingiem.</span>`;
+  $('#export').onclick = () => lab.exportProfile();
+  LabPane.show(false); shell();
 }
-$('#reset').onclick = () => { { try { localStorage.removeItem(KEY); } catch (e) {} location.reload(); } };
-$('.brand').onclick = home; home();
+
+const VIEWS = { paths: showPaths, rank: showRank, profile: showProfile };
+document.querySelectorAll('nav button').forEach((b) => { b.onclick = () => VIEWS[b.dataset.view](); });
+$('#logout').onclick = async () => { apply(await lab.logout()); shell(); };
+$('#labbadge').onclick = () => openRoom(roomId || rooms()[0].id);
+$('#aswitch').onclick = () => {
+  registering = !registering;
+  $('#asubmit').textContent = registering ? 'Załóż konto' : 'Zaloguj';
+  $('#aswitch').textContent = registering ? 'Masz konto? Zaloguj się' : 'Nie masz konta? Zarejestruj się';
+  $('#aerr').textContent = '';
+};
+$('#authform').onsubmit = async (e) => {
+  e.preventDefault();
+  const res = await (registering ? lab.register : lab.login)($('#aname').value, $('#apass').value);
+  if (res.error) { $('#aerr').textContent = res.error; return; }
+  $('#apass').value = ''; $('#aerr').textContent = '';
+  apply(res); showPaths(); LabPane.refresh();
+};
+LabPane.onState((st) => {
+  $('#labbadge').hidden = st.phase === 'idle';
+  $('#labbadge').textContent = st.phase === 'running' ? '🟢 Lab działa - wróć do terminala' : '🟡 Lab się przygotowuje';
+  const next = st.phase === 'running' ? st.session.targetIp : null;
+  if (next !== ip) { ip = next; if (view === 'room' && profile) roomPane(); }
+});
+
+lab.user().then((data) => { apply(data); if (profile) showPaths(); else shell(); LabPane.refresh(); });
 })();

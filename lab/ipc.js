@@ -1,30 +1,49 @@
 'use strict';
 // Most między orkiestratorem a oknem: IPC, terminal (node-pty), zadania, sprzątanie przy wyjściu.
 const { app, ipcMain, dialog, powerMonitor, BrowserWindow } = require('electron');
-const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const pty = require('node-pty');
 const { Lab } = require('./orchestrator');
+const { Store } = require('./store');
+const { openBrowser, closeBrowsers } = require('./browser');
 
 const unpacked = (p) => p.replace('app.asar', 'app.asar.unpacked'); // limactl nie czyta z asar
 
 module.exports = function registerLab() {
-  const scenarioDir = unpacked(path.join(__dirname, 'scenarios', 'web-dvwa'));
-  const scenario = JSON.parse(fs.readFileSync(path.join(scenarioDir, 'scenario.json'), 'utf8'));
-  const lab = new Lab({ scenarioDir });
+  const lab = new Lab({ scenarioDir: unpacked(path.join(__dirname, 'scenarios', 'poligon')) });
+  const store = new Store(lab.dataDir);
   let term = null;
   let logLines = [];
 
   const send = (channel, data) => BrowserWindow.getAllWindows().forEach((w) => w.webContents.send(channel, data));
   const closeTerm = () => { const t = term; term = null; t?.kill(); };
   lab.on('log', (l) => { logLines = [...logLines, l].slice(-200); send('lab:log', l); });
-  lab.on('change', () => { if (lab.phase !== 'running') closeTerm(); send('lab:change'); });
+  lab.on('change', () => { if (lab.phase !== 'running') { closeTerm(); closeBrowsers(); } send('lab:change'); });
 
   const state = () => ({ phase: lab.phase, error: lab.error, session: lab.readSession(), log: logLines });
-  const publicScenario = { ...scenario, tasks: scenario.tasks.map(({ answers, ...t }) => t) };
 
-  ipcMain.handle('lab:scenario', () => publicScenario);
+  // Konta: błędy walidacji wracają jako tekst, żeby pokazać je w formularzu.
+  const account = () => ({ profile: store.profile(), paths: store.content() });
+  const attempt = (fn) => { try { fn(); return account(); } catch (e) { return { error: e.message }; } };
+  ipcMain.handle('user:get', account);
+  ipcMain.handle('user:register', (_e, name, pass) => attempt(() => store.register(name, pass)));
+  ipcMain.handle('user:login', (_e, name, pass) => attempt(() => store.login(name, pass)));
+  ipcMain.handle('user:logout', () => attempt(() => store.logout()));
+  ipcMain.handle('user:hint', (_e, id) => attempt(() => store.hint(id)));
+  ipcMain.handle('user:answer', (_e, id, text) => ({ ...store.answer(id, text), ...account() }));
+  ipcMain.handle('user:leaderboard', () => store.leaderboard());
+  ipcMain.handle('user:export', async () => {
+    const data = store.exportData();
+    if (!data) return false;
+    const { canceled, filePath } = await dialog.showSaveDialog({ defaultPath: `profil-${data.name}.json` });
+    if (canceled) return false;
+    fs.writeFileSync(filePath, JSON.stringify(data, null, 2));
+    return true;
+  });
+  ipcMain.handle('lab:browser', async (_e, port) => {
+    try { await openBrowser(lab, port); return null; } catch (e) { return e.message; }
+  });
   ipcMain.handle('lab:state', state);
   ipcMain.handle('lab:preflight', () => lab.preflight());
   ipcMain.handle('lab:start', async () => {
@@ -39,12 +58,6 @@ module.exports = function registerLab() {
     send('lab:change');
     return state();
   });
-  ipcMain.handle('lab:check', (_e, id, answer) => {
-    const task = scenario.tasks.find((t) => t.id === id);
-    const hash = crypto.createHash('sha256').update(String(answer).trim().toLowerCase()).digest('hex');
-    return Boolean(task?.answers.includes(hash));
-  });
-
   ipcMain.handle('term:open', (_e, cols, rows) => {
     if (lab.phase !== 'running') return false;
     closeTerm();

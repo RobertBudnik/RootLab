@@ -1,4 +1,4 @@
-# Cel: Ubuntu 24.04 ARM64 + DVWA w Dockerze. Celowo podatna maszyna - tylko sieć user-v2.
+# Cel "poligon": Ubuntu 24.04 ARM64 z podatnymi usługami do wszystkich pokoi. Celowo podatna maszyna - tylko sieć user-v2.
 minimumLimaVersion: "2.0.0"
 vmType: vz
 arch: aarch64
@@ -63,49 +63,24 @@ provision:
     WantedBy=multi-user.target
     UNIT
     systemctl enable pa-firewall.service
+- mode: data
+  path: /opt/pa-web/web.py
+  file: web.py
+- mode: data
+  path: /opt/pa-web/netcat.py
+  file: netcat.py
+- mode: data
+  path: /opt/pa-setup.sh
+  file: setup.sh
+- mode: data
+  path: /opt/dvwa/compose.yaml
+  file: compose.yaml
 - mode: system
   script: |
     #!/bin/bash
     set -eux -o pipefail
     echo "{{.Param.paOwner}}" > /etc/pa-owner
     [ -f /var/lib/pa-provisioned ] && exit 0
-    export DEBIAN_FRONTEND=noninteractive
-    apt-get update
-    apt-get install -y docker.io docker-compose-v2 nftables curl
-    install -d /opt/dvwa
-    echo 'PA{pierwsza_powloka_na_celu}' > /opt/dvwa/flag.txt
-    chmod 644 /opt/dvwa/flag.txt
-    cat > /opt/dvwa/compose.yaml <<'YAML'
-    services:
-      dvwa:
-        image: ghcr.io/digininja/dvwa@sha256:563ed76f172b2199824bf02a091c22187f9b3771ad022a887979e0bf34ed9d1d
-        environment: {DB_SERVER: db, DEFAULT_SECURITY_LEVEL: low}
-        volumes: ["/opt/dvwa/flag.txt:/var/www/flag.txt:ro"]
-        ports: ["80:80"]
-        depends_on: [db]
-        restart: unless-stopped
-      db:
-        image: mariadb@sha256:aed943ea1f5904cc600bc1459fb25fe09b1a4cf76b6c1ef9a65af57a8b9f1738
-        environment:
-          MYSQL_ROOT_PASSWORD: dvwa
-          MYSQL_DATABASE: dvwa
-          MYSQL_USER: dvwa
-          MYSQL_PASSWORD: p@ssw0rd
-        volumes: ["db:/var/lib/mysql"]
-        restart: unless-stopped
-    volumes: {db: {}}
-    YAML
-    cd /opt/dvwa
-    docker compose up -d
-    # Utworzenie bazy DVWA (odpowiednik przycisku "Create / Reset Database")
-    for i in $(seq 1 60); do
-      token=$(curl -fsS -c /tmp/j http://127.0.0.1/setup.php | grep -oP "user_token' value='\K[0-9a-f]+" || true)
-      if [ -n "$token" ] && curl -fsS -b /tmp/j -L --data-urlencode "create_db=Create / Reset Database" --data "user_token=$token" http://127.0.0.1/setup.php | grep -q "Setup successful"; then
-        ok=1; break
-      fi
-      sleep 5
-    done
-    [ "${ok:-}" = 1 ]
-    rm -f /tmp/j
+    /bin/bash /opt/pa-setup.sh
     /bin/bash /opt/pa-install-firewall.sh
     touch /var/lib/pa-provisioned

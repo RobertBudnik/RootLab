@@ -1,20 +1,31 @@
 # Pentest Academy (macOS)
-Interaktywna nauka od zera do pentestera: 25 modułów, lekcje, symulowane laby w terminalu, quizy, XP i rangi.
-Uruchomienie na Macu (wymaga Node.js 22.12 lub nowszego): `npm install && npm start`
-Instalator .dmg: `npm run dist`
-Wszystkie laby to bezpieczne symulacje. Testuj wyłącznie za zgodą właściciela systemu.
+Nauka pentestingu od zera na prawdziwych maszynach, lokalnie i bez subskrypcji. Tylko Maci z Apple Silicon.
 
-## Lab na żywo (Apple Silicon)
+5 ścieżek, 19 pokoi, 55 zadań: Linux, sieci, analiza ruchu, Nmap, FTP, SMB, Metasploit, aplikacje webowe,
+hasła i eskalacja uprawnień. Konta lokalne, XP, rangi, seria dni i ranking na tym komputerze.
 
-Zakładka „Lab na żywo (VM)” stawia dwie maszyny wirtualne przez [Limę](https://lima-vm.io) (`vz`):
-atakującą (Debian ARM64 + narzędzia Kali) i cel (Ubuntu ARM64 z DVWA).
+## Uruchomienie
+
+Ze źródeł (Node.js): `npm install && npm start`. Instalator: `npm run dist` (`.dmg`, na razie niepodpisany).
+
+## Laboratorium
+
+Aplikacja sama pobiera [Limę](https://lima-vm.io) i stawia dwie maszyny: atakującą (Debian ARM64 + narzędzia Kali)
+i cel „poligon” (Ubuntu ARM64 z celowo podatnymi usługami).
 
 - Pierwsze uruchomienie buduje maszyny bazowe (potrzebny internet i ok. 20 GB wolnego miejsca).
-- Lab to kopie baz. „Zakończ i usuń” kasuje kopie, bazy zostają.
+- Lab to kopie baz. „Zakończ i usuń” kasuje kopie, bazy zostają. Po zmianie szablonów bazy budują się od nowa.
 - Sesja trwa 2 godziny, można ją przedłużać.
 - Sieć `user-v2`, bez bridge i bez przekierowań portów. Firewall w maszynach wypuszcza ruch tylko do podsieci laboratorium.
   Uczeń ma na maszynie atakującej `sudo`, więc ten firewall chroni przed pomyłką, nie przed celowym obejściem.
+- Przeglądarka labu to tunel SSH słuchający tylko na `127.0.0.1`.
 
 Bez interfejsu: `node lab/cli.js preflight|start|status|extend|destroy`.
 
-Usunięcie maszyn bazowych (np. po zmianie szablonów): `limactl delete pa-base-target pa-base-attacker`.
+## Dla autora treści
+
+- Zadania: `lab/content.js`. Cel: `lab/scenarios/poligon/`.
+- `node test/verify-rooms.js` przy działającym labie sprawdza, że każde zadanie da się rozwiązać.
+- Poprzednia wersja z symulacjami: tag `symulacje-v1`.
+
+Atakuj wyłącznie maszyny tego laboratorium albo systemy, na które masz pisemną zgodę.

@@ -1,0 +1,18 @@
+services:
+  dvwa:
+    image: ghcr.io/digininja/dvwa@sha256:563ed76f172b2199824bf02a091c22187f9b3771ad022a887979e0bf34ed9d1d
+    environment: {DB_SERVER: db, DEFAULT_SECURITY_LEVEL: low}
+    volumes: ["/opt/dvwa/flag.txt:/var/www/flag.txt:ro"]
+    ports: ["80:80"]
+    depends_on: [db]
+    restart: unless-stopped
+  db:
+    image: mariadb@sha256:aed943ea1f5904cc600bc1459fb25fe09b1a4cf76b6c1ef9a65af57a8b9f1738
+    environment:
+      MYSQL_ROOT_PASSWORD: dvwa
+      MYSQL_DATABASE: dvwa
+      MYSQL_USER: dvwa
+      MYSQL_PASSWORD: p@ssw0rd
+    volumes: ["db:/var/lib/mysql"]
+    restart: unless-stopped
+volumes: {db: {}}
