@@ -4,7 +4,7 @@ if (!window.lab) return; // wersja przeglądarkowa - brak VM
 const $ = (s) => document.querySelector(s);
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const KEY = 'pa-lab-web-dvwa';
-let sc, st, term, fit, connected = false;
+let sc, st, pre, term, fit, connected = false;
 let solved = {};
 try { solved = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) {}
 const root = $('#labroot'), nav = $('#labnav');
@@ -72,11 +72,21 @@ function render() {
   $('#lablog').hidden = running;
   $('#xterm').hidden = !running;
   $('#lablog').textContent = st.log.join('\n'); $('#lablog').scrollTop = 1e9;
+  $('#labreq').hidden = !(st.phase === 'idle' && pre);
+  if (pre) {
+    $('#labreq').innerHTML = `<b>Wymagania</b>` + pre.checks.map((c) => `<div>${c.ok ? '✅' : '❌'} ${esc(c.label)}</div>`).join('') +
+      (pre.built ? '' : '<div class="why">Pierwsze uruchomienie pobiera kilka GB i przygotowuje maszyny (ok. 6-15 minut, zależnie od łącza). Niczego nie konfigurujesz.</div>');
+    $('#labstart').disabled = !pre.ok;
+  }
   clock(); tasks();
   if (running && !connected && !root.hidden) connect();
   if (!running) connected = false;
 }
-async function refresh() { sc ||= await lab.scenario(); st = await lab.state(); render(); }
+async function refresh() {
+  sc ||= await lab.scenario(); st = await lab.state();
+  if (st.phase === 'idle') pre = await lab.preflight();
+  render();
+}
 
 $('#labstart').onclick = async () => { const p = lab.start(); setTimeout(refresh, 100); st = await p; render(); };
 $('#labextend').onclick = async () => { st = await lab.extend(); render(); };

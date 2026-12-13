@@ -41,3 +41,4 @@ h1{margin:0 0 4px;font-size:28px}h2{margin-top:26px}.sub{color:var(--mut);margin
 .labterm{flex:1;min-width:0;display:flex;background:#05080c;border:1px solid var(--line);border-radius:12px;padding:10px}
 #xterm{flex:1;min-width:0;min-height:0;overflow:hidden}
 #lablog{flex:1;margin:0;overflow:auto;white-space:pre-wrap;word-break:break-all;font:11px/1.5 ui-monospace,Menlo,monospace;color:var(--mut)}
+#labroot #labreq{margin:0}

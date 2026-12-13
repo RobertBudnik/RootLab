@@ -2,6 +2,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 const on = (channel) => (fn) => ipcRenderer.on(channel, (_e, d) => fn(d));
 contextBridge.exposeInMainWorld('lab', {
   scenario: () => ipcRenderer.invoke('lab:scenario'),
+  preflight: () => ipcRenderer.invoke('lab:preflight'),
   state: () => ipcRenderer.invoke('lab:state'),
   start: () => ipcRenderer.invoke('lab:start'),
   extend: () => ipcRenderer.invoke('lab:extend'),

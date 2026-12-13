@@ -1,6 +1,7 @@
 'use strict';
 // Orkiestrator laboratorium: Lima (vz) + dwie VM. Bez zależności, działa w Electronie i z CLI.
 const { spawn } = require('child_process');
+const crypto = require('crypto');
 const { EventEmitter } = require('events');
 const fs = require('fs');
 const os = require('os');
@@ -14,9 +15,15 @@ const HOUR = 60 * 60 * 1000;
 const SESSION_MS = 2 * HOUR;
 const EXTEND_MS = 1 * HOUR;
 const MIN_FREE_GB = 20;
+const MIN_RAM_GB = 8;
+const MIN_MACOS = 13.5; // wymagane przez vmType vz
+// Oficjalne wydanie Limy - instalowane do folderu aplikacji, bez Homebrew i bez hasła administratora.
+const LIMA_VERSION = '2.3.1';
+const LIMA_URL = `https://github.com/lima-vm/lima/releases/download/v${LIMA_VERSION}/lima-${LIMA_VERSION}-Darwin-arm64.tar.gz`;
+const LIMA_SHA256 = '79d2b6c357cfd1c4a93ead440d7f545c5b5e159d1c2090c4a2b418cfa4198bc1';
 
-function findBin(name) {
-  const dirs = ['/opt/homebrew/bin', '/usr/local/bin', ...(process.env.PATH || '').split(':')];
+function findBin(name, extra = []) {
+  const dirs = [...extra, '/opt/homebrew/bin', '/usr/local/bin', ...(process.env.PATH || '').split(':')];
   return dirs.map((d) => path.join(d, name)).find((p) => fs.existsSync(p)) || null;
 }
 
@@ -33,6 +40,11 @@ class Lab extends EventEmitter {
     this.cancelled = false;
     this.job = null;
     this.timer = null;
+  }
+
+  // Systemowa Lima ma pierwszeństwo; inaczej ta pobrana przez aplikację.
+  limaBin() {
+    return findBin('limactl') || findBin('limactl', [path.join(this.dataDir, 'lima', 'bin')]);
   }
 
   log(line) { this.emit('log', line); }
@@ -59,7 +71,7 @@ class Lab extends EventEmitter {
   }
 
   limactl(args, opts) {
-    const bin = findBin('limactl');
+    const bin = this.limaBin();
     if (!bin) return Promise.reject(new Error('Brak Limy (limactl).'));
     return this.run(bin, ['--tty=false', ...args], opts);
   }
@@ -71,13 +83,33 @@ class Lab extends EventEmitter {
   async preflight() {
     const stat = fs.statfsSync(os.homedir());
     const freeGb = (stat.bavail * stat.bsize) / 1e9;
-    return { arm64: os.arch() === 'arm64', limactl: findBin('limactl'), brew: findBin('brew'), freeGb, totalRamGb: os.totalmem() / 2 ** 30 };
+    const ramGb = Math.round(os.totalmem() / 2 ** 30);
+    const { stdout } = await this.run('/usr/bin/sw_vers', ['-productVersion'], { quiet: true });
+    const macos = parseFloat(stdout);
+    const built = ROLES.every((r) => fs.existsSync(this.baseReadyFile(r)));
+    const checks = [
+      { ok: os.arch() === 'arm64', label: 'Mac z Apple Silicon (M1 lub nowszy)' },
+      { ok: macos >= MIN_MACOS, label: `macOS ${MIN_MACOS} lub nowszy (masz ${stdout.trim()})` },
+      { ok: ramGb >= MIN_RAM_GB, label: `Co najmniej ${MIN_RAM_GB} GB RAM (masz ${ramGb} GB)` },
+      { ok: built || freeGb >= MIN_FREE_GB, label: `${MIN_FREE_GB} GB wolnego miejsca na pierwsze uruchomienie (masz ${freeGb.toFixed(0)} GB)` },
+    ];
+    return { ok: checks.every((c) => c.ok), checks, built, limactl: this.limaBin(), ramGb, freeGb };
   }
 
   async installLima() {
-    const brew = findBin('brew');
-    if (!brew) throw new Error('Brak Homebrew. Zainstaluj Limę ręcznie: https://lima-vm.io/docs/installation/');
-    await this.run(brew, ['install', 'lima']);
+    this.log(`Pobieram Limę ${LIMA_VERSION} (ok. 53 MB)...`);
+    const res = await fetch(LIMA_URL).catch(() => null);
+    if (!res?.ok) throw new Error('Nie udało się pobrać Limy. Sprawdź połączenie z internetem i spróbuj ponownie.');
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (crypto.createHash('sha256').update(buf).digest('hex') !== LIMA_SHA256) {
+      throw new Error('Pobrany plik Limy ma złą sumę SHA-256. Nie instaluję go.');
+    }
+    const dir = path.join(this.dataDir, 'lima');
+    const archive = path.join(this.dataDir, 'lima.tar.gz');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(archive, buf);
+    try { await this.run('/usr/bin/tar', ['-xzf', archive, '-C', dir]); } finally { fs.rmSync(archive, { force: true }); }
+    this.log('Lima zainstalowana.');
   }
 
   async list() {
@@ -153,10 +185,9 @@ class Lab extends EventEmitter {
 
   async doStart() {
     const pre = await this.preflight();
-    if (!pre.arm64) throw new Error('Wymagany Mac z Apple Silicon (arm64).');
+    const missing = pre.checks.filter((c) => !c.ok);
+    if (missing.length) throw new Error(`Ten komputer nie spełnia wymagań: ${missing.map((c) => c.label).join('; ')}.`);
     if (!pre.limactl) { this.setPhase('building'); await this.installLima(); }
-    const needBase = !ROLES.every((r) => fs.existsSync(this.baseReadyFile(r)));
-    if (needBase && pre.freeGb < MIN_FREE_GB) throw new Error(`Za mało miejsca: ${pre.freeGb.toFixed(0)} GB, potrzeba ${MIN_FREE_GB} GB.`);
     const t0 = Date.now();
     this.setPhase('building');
     for (const role of ROLES) await this.ensureBase(role);
@@ -164,7 +195,9 @@ class Lab extends EventEmitter {
     for (const role of ROLES) {
       this.checkCancel();
       const existing = await this.find(lab(role));
-      if (!existing) await this.limactl(['clone', base(role), lab(role)]);
+      // Na Macach z 8 GB maszyny dostają mniej pamięci.
+      const small = pre.ramGb < 12 ? [`--memory=${role === 'attacker' ? 2 : 1}`] : [];
+      if (!existing) await this.limactl(['clone', ...small, base(role), lab(role)]);
       if (existing?.status !== 'Running') await this.limactl(['start', '--timeout=10m', lab(role)]);
     }
     this.checkCancel();
@@ -234,7 +267,7 @@ class Lab extends EventEmitter {
 
   // Po starcie aplikacji: przywróć licznik albo posprzątaj po awarii / upływie czasu.
   async recover() {
-    if (!findBin('limactl')) return;
+    if (!this.limaBin()) return;
     const s = this.readSession();
     const labs = (await this.list()).filter((i) => this.isOwned(i) && i.name.startsWith('pa-lab-'));
     if (!labs.length) { this.clearSession(); return; }
@@ -247,7 +280,7 @@ class Lab extends EventEmitter {
   }
 
   async status() {
-    const instances = findBin('limactl') ? (await this.list()).filter((i) => this.isOwned(i)) : [];
+    const instances = this.limaBin() ? (await this.list()).filter((i) => this.isOwned(i)) : [];
     return {
       phase: this.phase,
       error: this.error,
@@ -258,7 +291,7 @@ class Lab extends EventEmitter {
 
   // Polecenie dla terminala SSH do maszyny atakującej.
   terminalCommand() {
-    return { file: findBin('limactl'), args: ['shell', '--workdir', '/home/student', lab('attacker')] };
+    return { file: this.limaBin(), args: ['shell', '--workdir', '/home/student', lab('attacker')] };
   }
 }
 
