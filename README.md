@@ -6,7 +6,7 @@ hasła i eskalacja uprawnień. Konta lokalne, XP, rangi, seria dni i ranking na 
 
 ## Uruchomienie
 
-Ze źródeł (Node.js): `npm install && npm start`. Instalator: `npm run dist` (`.dmg`, na razie niepodpisany).
+Ze źródeł (Node.js 22.12 lub nowszy): `npm install && npm start`. Instalator: `npm run dist` (`.dmg`, na razie niepodpisany).
 
 ## Laboratorium
 
