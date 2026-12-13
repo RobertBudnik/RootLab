@@ -1,7 +1,8 @@
 (() => {
 const KEY = 'pentest-academy-v1';
-const S = JSON.parse(localStorage.getItem(KEY) || '{"p":{}}'); S.ctf ||= { solved:{}, hint:{} };
-const save = () => localStorage.setItem(KEY, JSON.stringify(S));
+let S; try { S = JSON.parse(localStorage.getItem(KEY) || '{"p":{}}'); } catch (e) { S = { p:{} }; }
+S.ctf ||= { solved:{}, hint:{} };
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
 const prog = id => (S.p[id] ||= { lesson:false, lab:0, quiz:false });
 const labDone = m => prog(m.id).lab >= m.lab.tasks.length;
 const modDone = m => prog(m.id).lesson && labDone(m) && prog(m.id).quiz;
@@ -132,6 +133,6 @@ function ctfOpen(id) {
   };
   $('#back').onclick = ctfHome;
 }
-$('#reset').onclick = () => { if (confirm('Na pewno usunąć wszystkie postępy?')) { localStorage.removeItem(KEY); location.reload(); } };
+$('#reset').onclick = () => { { try { localStorage.removeItem(KEY); } catch (e) {} location.reload(); } };
 $('.brand').onclick = home; home();
 })();
