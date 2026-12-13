@@ -89,7 +89,7 @@ module.exports = function registerLab() {
     try { await lab.start(); } catch (e) { send('lab:log', e.message); }
     return state();
   });
-  ipcMain.handle('lab:extend', () => { lab.extend(); return state(); });
+  ipcMain.handle('lab:extend', () => { try { lab.extend(); } catch (e) { lab.error = e.message; } return state(); });
   ipcMain.handle('lab:repair', async (_e, full) => {
     logLines = [];
     try { await lab.repair(!!full); } catch (e) { lab.error = e.message; send('lab:log', e.message); }
@@ -132,15 +132,13 @@ module.exports = function registerLab() {
   app.on('before-quit', (e) => {
     if (quitting || (lab.phase === 'idle' && !lab.readSession())) return;
     e.preventDefault();
-    const choice = dialog.showMessageBoxSync({
-      type: 'question', buttons: ['Zakończ lab i usuń', 'Anuluj'], defaultId: 0, cancelId: 1,
-      message: 'Laboratorium jest aktywne.', detail: 'Przed zamknięciem usunę maszyny robocze. Obrazy bazowe zostaną.',
-    });
+    const [message, detail, button] = lab.m(lab.preparing ? 'quitBuild' : 'quitLab');
+    const choice = dialog.showMessageBoxSync({ type: 'question', buttons: [button, lab.m('cancel')], defaultId: 0, cancelId: 1, message, detail });
     if (choice !== 0) return;
     closeTerm();
     lab.destroy()
       .then(() => { quitting = true; app.quit(); })
-      .catch((err) => dialog.showErrorBox('Sprzątanie nie powiodło się', err.message));
+      .catch((err) => dialog.showErrorBox(lab.m('cleanupFail'), err.message));
   });
 
   // Po starcie: posprzątaj po awarii, a na nowym komputerze buduj maszyny w tle.

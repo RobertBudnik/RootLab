@@ -25,6 +25,11 @@ module.exports = {
     noLab: 'Brak aktywnego laboratorium.',
     offline: 'Brak internetu. Pełna odbudowa pobiera obrazy, więc niczego nie usunąłem.',
     prepared: 'Maszyny są przygotowane. Lab uruchomisz w kilkanaście sekund.',
+    tunnel: 'Nie udało się otworzyć tunelu do laboratorium.',
+    quitLab: ['Laboratorium jest aktywne.', 'Przed zamknięciem usunę maszyny robocze. Obrazy bazowe zostaną.', 'Zakończ lab i usuń'],
+    quitBuild: ['Maszyny budują się w tle.', 'Jeśli zamkniesz teraz, budowa zacznie się od nowa przy następnym uruchomieniu.', 'Przerwij i zamknij'],
+    cancel: 'Anuluj',
+    cleanupFail: 'Sprzątanie nie powiodło się',
   },
   en: {
     noLima: 'Lima (limactl) is missing.',
@@ -50,5 +55,10 @@ module.exports = {
     noLab: 'No active lab.',
     offline: 'No internet. A full rebuild downloads images, so nothing was removed.',
     prepared: 'The machines are ready. The lab now starts in a few seconds.',
+    tunnel: 'Could not open the tunnel to the lab.',
+    quitLab: ['The lab is running.', 'Before quitting I will remove the working machines. The base images stay.', 'End lab and remove'],
+    quitBuild: ['The machines are being built in the background.', 'If you quit now, the build starts again on the next launch.', 'Stop and quit'],
+    cancel: 'Cancel',
+    cleanupFail: 'Cleanup failed',
   },
 };

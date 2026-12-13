@@ -1,6 +1,8 @@
 const { app, BrowserWindow, nativeTheme, shell } = require('electron');
 const path = require('path');
+const os = require('os');
 const registerLab = require('./lab/ipc');
+const { Settings } = require('./lab/settings');
 function create() {
   const win = new BrowserWindow({
     width: 1440, height: 900, minWidth: 1080, minHeight: 660,
@@ -12,6 +14,8 @@ function create() {
   win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
 }
 app.whenReady().then(() => {
+  // Motyw z ustawień przed otwarciem okna, żeby nie mignął zły kolor.
+  nativeTheme.themeSource = new Settings(path.join(os.homedir(), 'Library', 'Application Support', 'pentest-academy-lab'), app.getLocale()).data.theme;
   if (process.platform === 'darwin' && app.dock) app.dock.setIcon(path.join(__dirname, 'build', 'icon.png'));
   create();
   registerLab();

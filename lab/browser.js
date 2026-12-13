@@ -32,7 +32,7 @@ async function start(lab) {
     await new Promise((r) => setTimeout(r, 100));
     up = await listening(sites[sites.length - 1].local);
   }
-  if (!up || tunnel !== ssh) { ssh.kill(); throw new Error('Nie udało się otworzyć tunelu do laboratorium.'); }
+  if (!up || tunnel !== ssh) { ssh.kill(); throw new Error(lab.m('tunnel')); }
   urls = Object.fromEntries(sites.map((s) => [s.target, `http://127.0.0.1:${s.local}/`]));
   return urls;
 }

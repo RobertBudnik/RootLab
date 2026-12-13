@@ -272,7 +272,7 @@ async function showSettings() {
     apply(res); shell(); statics();
   };
   const gb = await lab.disk();
-  if (view === 'settings') $('#disk').textContent = gb > 0.05 ? x.diskUsed(gb.toFixed(1)) : x.diskNone;
+  if (view === 'settings') $('#disk').textContent = gb > 0.05 ? x.diskUsed(gb.toLocaleString(settings.lang, { maximumFractionDigits: 1 })) : x.diskNone;
 }
 
 // Samouczek przy pierwszym logowaniu nowego konta.
