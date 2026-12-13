@@ -56,6 +56,7 @@ window.I18N = {
       find: 'Szukaj w terminalu', notFound: 'Brak', prev: 'Poprzednie', next: 'Następne', closeFind: 'Zamknij szukanie',
       menu: { copy: 'Kopiuj', paste: 'Wklej', selectAll: 'Zaznacz wszystko', find: 'Szukaj… (Cmd+F)', clear: 'Wyczyść ekran' },
     },
+    textSize: 'Rozmiar tekstu', contrast: 'Wysoki kontrast', on: 'Włączony', off: 'Wyłączony',
     termFont: 'Czcionka terminala', termFontHint: 'W terminalu: Cmd+plus, Cmd+minus, Cmd+0.',
     tour: [
       ['Witaj w RootLab', 'Uczysz się na prawdziwych maszynach. Wszystko działa na tym Macu, a atakujesz tylko własne laboratorium.'],
@@ -121,6 +122,7 @@ window.I18N = {
       find: 'Find in terminal', notFound: 'None', prev: 'Previous', next: 'Next', closeFind: 'Close search',
       menu: { copy: 'Copy', paste: 'Paste', selectAll: 'Select all', find: 'Find… (Cmd+F)', clear: 'Clear screen' },
     },
+    textSize: 'Text size', contrast: 'High contrast', on: 'On', off: 'Off',
     termFont: 'Terminal font size', termFontHint: 'In the terminal: Cmd+plus, Cmd+minus, Cmd+0.',
     tour: [
       ['Welcome to RootLab', 'You learn on real machines. Everything runs on this Mac, and you only attack your own lab.'],

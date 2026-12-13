@@ -101,3 +101,9 @@ pre{background:#0b101c;border-radius:8px;padding:11px 14px;margin:10px 0;white-s
 #termsearch .ghost{padding:3px 8px}
 #xterm .tpane{height:100%}
 #termtabs[hidden],#termsearch[hidden],.tpane[hidden]{display:none}
+
+/* dostępność: wysoki kontrast i widoczny fokus z klawiatury */
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+html[data-contrast=on]{--bg:#000;--panel:#000;--panel2:#1a1a1a;--head:#000;--line:#fff;--fg:#fff;--mut:#e8e8e8;--acc:#c8ff4d;--acc-text:#c8ff4d;--xp:#ffd966;--seria:#ffa47a;--bad:#ff9d96}
+@media (prefers-color-scheme: light){html[data-contrast=on]{--bg:#fff;--panel:#fff;--panel2:#ececec;--head:#000;--line:#000;--fg:#000;--mut:#1f1f1f;--acc:#2d5a00;--on-acc:#fff;--acc-text:#2d5a00;--xp:#6b4400;--seria:#8f3200;--bad:#a1140c}}
+html[data-contrast=on] .panel,html[data-contrast=on] .card,html[data-contrast=on] .fi{border-width:2px}

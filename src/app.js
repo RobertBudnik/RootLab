@@ -22,7 +22,12 @@ const paint = () => $$('.bar i[data-w]').forEach((i) => { i.style.width = `${i.d
 
 function apply(data) {
   profile = data.profile; paths = data.paths;
-  if (data.settings) { settings = data.settings; LabPane.setFont(settings.termFont); }
+  if (data.settings) {
+    settings = data.settings;
+    LabPane.setFont(settings.termFont);
+    lab.zoom(settings.textScale / 100);
+    document.documentElement.dataset.contrast = settings.contrast ? 'on' : '';
+  }
   if (data.version) version = data.version;
 }
 
@@ -237,6 +242,8 @@ async function showSettings() {
     <div class="panel"><h1>${x.settings}</h1>
       <h3>${x.language}</h3>${choice('lang', [['pl', 'Polski'], ['en', 'English']])}
       <h3>${x.theme}</h3>${choice('theme', Object.entries(x.themes))}
+      <h3>${x.textSize}</h3>${choice('textScale', [100, 115, 130].map((n) => [n, `${n}%`]))}
+      <h3>${x.contrast}</h3>${choice('contrast', [[false, x.off], [true, x.on]])}
       <h3>${x.session}</h3>${choice('sessionHours', [1, 2, 4].map((h) => [h, x.hours(h)]))}
       <h3>${x.termFont}</h3>${choice('termFont', [11, 13, 15, 17, 20].map((n) => [n, `${n} px`]))}<p class="mut small">${x.termFontHint}</p>
       <h3>${x.disk}</h3><p class="mut" id="disk">${x.diskCounting}</p>
@@ -251,7 +258,8 @@ async function showSettings() {
         <button class="ghost danger">${x.deleteAccount}</button></form>
       <div class="err" id="delerr"></div></div></div>`);
   $$('[data-set]').forEach((b) => { b.onclick = async () => {
-    const val = ['sessionHours', 'termFont'].includes(b.dataset.set) ? Number(b.dataset.val) : b.dataset.val;
+    const raw = b.dataset.val;
+    const val = raw === 'true' || raw === 'false' ? raw === 'true' : /^\d+$/.test(raw) ? Number(raw) : raw;
     apply(await lab.setSettings({ [b.dataset.set]: val }));
     statics(); showSettings();
   }; });
