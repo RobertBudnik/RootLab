@@ -22,6 +22,12 @@ const LIMA_VERSION = '2.3.1';
 const LIMA_URL = `https://github.com/lima-vm/lima/releases/download/v${LIMA_VERSION}/lima-${LIMA_VERSION}-Darwin-arm64.tar.gz`;
 const LIMA_SHA256 = '79d2b6c357cfd1c4a93ead440d7f545c5b5e159d1c2090c4a2b418cfa4198bc1';
 
+// Serwery usuwają starsze wydania obrazów. Wtedy bierzemy aktualny, z sumą z oficjalnej listy.
+const FALLBACK_IMAGES = {
+  target: { dir: 'https://cloud-images.ubuntu.com/releases/noble/release/', sums: 'SHA256SUMS', algo: 'sha256', file: 'ubuntu-24.04-server-cloudimg-arm64.img' },
+  attacker: { dir: 'https://cloud.debian.org/images/cloud/trixie/latest/', sums: 'SHA512SUMS', algo: 'sha512', file: 'debian-13-genericcloud-arm64.qcow2' },
+};
+
 function findBin(name, extra = []) {
   const dirs = [...extra, '/opt/homebrew/bin', '/usr/local/bin', ...(process.env.PATH || '').split(':')];
   return dirs.map((d) => path.join(d, name)).find((p) => fs.existsSync(p)) || null;
@@ -149,6 +155,24 @@ class Lab extends EventEmitter {
     fs.rmSync(this.sessionFile, { force: true });
   }
 
+  // Zwraca ścieżkę szablonu: oryginał, a gdy przypiętego obrazu już nie ma - kopię z aktualnym.
+  async template(role) {
+    const original = path.join(this.scenarioDir, `${role}.yaml`);
+    const text = fs.readFileSync(original, 'utf8');
+    const url = text.match(/location: "(https:[^"]+)"/)[1];
+    const head = await fetch(url, { method: 'HEAD' }).catch(() => null);
+    if (head?.status !== 404) return original; // brak sieci: Lima może mieć obraz w cache
+    const f = FALLBACK_IMAGES[role];
+    const res = await fetch(f.dir + f.sums);
+    const sum = res.ok && (await res.text()).split('\n').map((l) => l.trim().split(/\s+\*?/)).find(([, name]) => name === f.file)?.[0];
+    if (!sum) throw new Error(`Nie ma już obrazu "${role}" i nie udało się znaleźć nowszego na ${f.dir}`);
+    this.log(`Przypięty obraz "${role}" zniknął z serwera. Używam aktualnego z ${f.dir}`);
+    fs.mkdirSync(this.dataDir, { recursive: true });
+    const patched = path.join(this.dataDir, `${role}.yaml`);
+    fs.writeFileSync(patched, text.replace(url, f.dir + f.file).replace(/digest: "[^"]+"/, `digest: "${f.algo}:${sum}"`));
+    return patched;
+  }
+
   // Obraz bazowy jest gotowy dopiero, gdy provisioning zostawił znacznik i VM została zatrzymana.
   baseReadyFile(role) { return path.join(this.dataDir, `${base(role)}.ready`); }
 
@@ -160,7 +184,7 @@ class Lab extends EventEmitter {
     this.checkCancel();
     this.log(`Buduję maszynę bazową "${role}" (tylko przy pierwszym uruchomieniu)...`);
     const t0 = Date.now();
-    await this.limactl(['start', `--name=${name}`, '--timeout=45m', path.join(this.scenarioDir, `${role}.yaml`)]);
+    await this.limactl(['start', `--name=${name}`, '--timeout=45m', await this.template(role)]);
     const check = await this.shell(name, 'test -f /var/lib/pa-provisioned', { allowFail: true });
     if (check.code !== 0) {
       const out = await this.shell(name, 'sudo tail -n 40 /var/log/cloud-init-output.log', { allowFail: true });
