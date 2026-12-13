@@ -92,7 +92,6 @@ $('#labstart').onclick = async () => { const p = lab.start(); setTimeout(refresh
 $('#labextend').onclick = async () => { st = await lab.extend(); render(); };
 $('#labkill').onclick = async () => {
   if (!confirm('Zakończyć laboratorium i usunąć maszyny robocze? Stan maszyn przepadnie.')) return;
-  solved = {}; localStorage.removeItem(KEY);
   st = await lab.destroy(); render();
 };
 lab.onChange(refresh);
