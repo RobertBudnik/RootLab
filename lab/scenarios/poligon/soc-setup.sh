@@ -3,7 +3,7 @@
 set -eux -o pipefail
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
-apt-get install -y rsyslog jq python3 nftables file unzip xxd binutils
+apt-get install -y rsyslog jq python3 nftables file unzip xxd binutils tcpdump
 id analityk >/dev/null 2>&1 || useradd -m -s /bin/bash -G adm analityk
 echo 'analityk:analityk' | chpasswd
 echo 'PasswordAuthentication yes' > /etc/ssh/sshd_config.d/00-pa.conf
@@ -42,6 +42,7 @@ chown analityk:analityk /home/analityk/reguly/przyklad.reg
 # Dowody do pokoi forensics.
 install -d -o analityk -g analityk /home/analityk/dowody
 python3 /opt/pa-soc-dowody.py /home/analityk/dowody
+python3 /opt/pa-soc-ruch.py /home/analityk/dowody
 chown -R analityk:analityk /home/analityk/dowody
 echo 'Sprawy do analizy są w katalogu sprawy/. Logi z innych maszyn: /var/log/zdalne/' > /home/analityk/czytaj.txt
 chown analityk:analityk /home/analityk/czytaj.txt

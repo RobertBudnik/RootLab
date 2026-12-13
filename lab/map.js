@@ -38,8 +38,8 @@ const MAP = [
     modules: [
       [{ pl: 'Logi', en: 'Logs' }, ['logi-linux', 'logi-www', 'logi-centralne']],
       [{ pl: 'Wykrywanie', en: 'Detection' }, ['wykryj-skan', 'wykryj-hasla', 'reguly']],
-      [{ pl: 'Ruch sieciowy', en: 'Network traffic' }, ['ruch', soon('pcap', 'Analiza nagrań ruchu', 'Analysing traffic captures'), soon('dns-ruch', 'Podejrzany ruch DNS', 'Suspicious DNS traffic')]],
-      [{ pl: 'Reagowanie', en: 'Response' }, [soon('incydent', 'Reagowanie na incydent', 'Incident response'), soon('raport-incydent', 'Raport z incydentu', 'The incident report')]],
+      [{ pl: 'Ruch sieciowy', en: 'Network traffic' }, ['ruch', 'pcap', 'dns-ruch']],
+      [{ pl: 'Reagowanie', en: 'Response' }, ['incydent', soon('raport-incydent', 'Raport z incydentu', 'The incident report')]],
     ],
   },
   {

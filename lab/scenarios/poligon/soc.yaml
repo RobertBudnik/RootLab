@@ -76,6 +76,13 @@ provision:
 - mode: data
   path: /opt/pa-soc-dowody.py
   file: soc-dowody.py
+- mode: data
+  path: /opt/pa-soc-ruch.py
+  file: soc-ruch.py
+- mode: data
+  path: /usr/local/bin/ioc
+  permissions: "755"
+  file: soc-ioc.py
 - mode: system
   script: |
     #!/bin/bash

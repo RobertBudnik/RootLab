@@ -1,6 +1,6 @@
 {
   "name": "rootlab",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "description": "RootLab - nauka pentestingu na prawdziwych maszynach, lokalnie",
   "main": "main.js",
   "scripts": {

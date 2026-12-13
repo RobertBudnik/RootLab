@@ -343,7 +343,7 @@ DATA
   ],
 },
 {
-  id: 'obrona', tier: 'basic', title: 'Obrona', icon: '🛡️', desc: 'Logi i wykrywanie ataków na serwerze SOC.',
+  id: 'obrona', tier: 'basic', title: 'Obrona', icon: '🛡️', desc: 'Logi, wykrywanie ataków, ruch sieciowy i reagowanie na incydent na serwerze SOC.',
   rooms: [
     soc(room('logi-linux', 'Logi systemowe Linuksa', 2, 35, [
       ['Gdzie są logi', `<p>Linux zapisuje zdarzenia w <b>logach</b>. Logowania i użycie sudo trafiają do <code>/var/log/auth.log</code>, a każda linia ma datę, nazwę maszyny, proces i komunikat. Analityk SOC czyta je, żeby odpowiedzieć na pytanie: co się stało i kiedy.</p><p>Na serwerze SOC czeka nagrany log z serwera, który został przejęty. Zaloguj się z maszyny atakującej:</p><pre>ssh analityk@{SOC}</pre><p>Hasło: <code>analityk</code>. Plik: <code>sprawy/auth.log</code>.</p><pre>head &lt;plik&gt;
@@ -441,6 +441,58 @@ nano &lt;plik&gt;</pre>`, [
       ]],
       ['Reguła na spraying', `<p>Ostatnia reguła: <code>sprawy/poczta-auth.log</code>. Musi złapać wszystkie pięć adresów z password sprayingu, ale nie pracownika z Caps Lockiem. Zwróć uwagę, że pracownik ma więcej nieudanych prób niż każdy z adresów atakujących.</p>`, [
         ['flaga3', 'Podaj flagę za regułę bez pomyłek.', 'PA{jedno_haslo_wiele_kont}', 'Co odróżnia atakującego od pracownika? Liczba różnych kont, a nie liczba prób.'],
+      ]],
+    ])),
+    soc(room('pcap', 'Analiza nagrań ruchu', 2, 35, [
+      ['Nagranie z nocy włamania', `<p>Firmy nagrywają ruch sieciowy ważnych serwerów do plików <b>pcap</b>. Po incydencie takie nagranie pokazuje, z kim serwer rozmawiał i co przesłał. Na serwerze SOC czeka nagranie ruchu web01 z nocy włamania: <code>dowody/ruch-web01.pcap</code>. Zaloguj się z maszyny atakującej: <code>ssh analityk@{SOC}</code>, hasło <code>analityk</code>.</p><p>tcpdump czyta zapisany plik tak samo jak ruch na żywo. Filtr na końcu polecenia zawęża wynik, np. do jednego hosta albo portu.</p><pre>tcpdump -r &lt;plik&gt; -nn
+tcpdump -r &lt;plik&gt; -nn host &lt;adres&gt;
+tcpdump -r &lt;plik&gt; -nn port &lt;port&gt;</pre>`, [
+        ['pakiety', 'Ile pakietów jest w nagraniu?', '139', 'Każdy pakiet to jedna linia wyniku. Policz linie.'],
+        ['zewnetrzny', 'Z którym adresem spoza sieci firmy (10.x) rozmawiał serwer?', '203.0.113.45', 'Popatrz na adresy po obu stronach strzałki i szukaj takiego, który nie zaczyna się od 10.'],
+      ]],
+      ['Co pobrał', `<p>HTTP nie jest szyfrowane, więc w nagraniu widać całe żądania i odpowiedzi. Opcja <code>-A</code> pokazuje treść pakietów jako tekst.</p>`, [
+        ['plik', 'Jaki plik serwer pobrał przez HTTP z portu 80?', 'narzedzia.tar.gz', 'Wyświetl treść ruchu na porcie 80 i znajdź linię z GET.'],
+        ['program', 'Jakim programem go pobrano? (nazwa z User-Agent, bez wersji)', ['Wget', 'Wget/1.21.4'], 'Nagłówek User-Agent w tym samym żądaniu.'],
+        ['rozmiar', 'Ile bajtów miał pobrany plik?', '28000', 'Serwer podaje rozmiar w nagłówku Content-Length odpowiedzi.'],
+      ]],
+      ['Regularne połączenia', `<p>Program atakującego na przejętym serwerze często co kilka minut pyta swój serwer o nowe polecenia. Takie regularne połączenia to <b>beacon</b>. Łatwo je zauważyć: ten sam adres, ten sam port, równe odstępy czasu.</p>`, [
+        ['port', 'Na jaki port szły regularne połączenia?', '8080', 'Odfiltruj ruch do adresu atakującego i porównaj porty docelowe.'],
+        ['ile', 'Ile razy serwer pobrał ścieżkę /zadanie?', '6', 'Bez opcji -A każde żądanie to jedna linia z opisem „HTTP: GET”. Z opcją -A widać je dwa razy: w opisie i w treści.'],
+        ['minuty', 'Co ile minut się powtarzały?', '5', 'Porównaj czasy kolejnych żądań.'],
+        ['dane', 'Jedna odpowiedź zawierała polecenie spakowania pliku. Jakiego? (sama nazwa pliku)', ['klienci.csv', '/srv/kopie/klienci.csv'], 'Przejrzyj treść odpowiedzi z portu 8080. Większość to tylko czekanie.'],
+      ]],
+    ])),
+    soc(room('dns-ruch', 'Podejrzany ruch DNS', 2, 30, [
+      ['DNS jako kanał', `<p>Zapory rzadko blokują DNS, bo bez niego nic nie działa. Atakujący to wykorzystuje: wkłada dane do <b>nazw</b>, o które pyta. Serwer DNS atakującego zapisuje każde pytanie, więc odpowiedź nie ma znaczenia, a dane i tak wychodzą. Normalne nazwy są krótkie i czytelne. Wynoszone dane wyglądają jak długi ciąg przypadkowych znaków.</p><p>Pracuj na tym samym nagraniu: <code>dowody/ruch-web01.pcap</code>, port 53.</p>`, [
+        ['zapytania', 'Ile w sumie jest zapytań DNS o adres (A?)?', '18', 'Zawęź do portu 53 i policz linie z pytaniem o rekord A.'],
+        ['domena', 'Do jakiej domeny szły zapytania z długimi, dziwnymi nazwami?', 'kowalski-wsparcie.example', 'Porównaj nazwy z zapytań. Domena to końcówka po pierwszej kropce.'],
+        ['ile', 'Ile było takich zapytań?', '6', 'Policz pytania kończące się tą domeną.'],
+        ['odpowiedz', 'Co serwer DNS odpowiadał na te zapytania?', ['NXDomain', 'NXDOMAIN'], 'Popatrz na linie odpowiedzi tuż po tych pytaniach.'],
+      ]],
+      ['Odczytaj wyniesione dane', `<p>Długie nazwy składają się tylko z cyfr i liter a-f. To zapis <b>szesnastkowy</b>: każde dwa znaki to jeden bajt. Sklej fragmenty w kolejności zapytań i zamień z powrotem na tekst.</p><pre>grep -o '&lt;wyrażenie&gt;'
+tr -d '\\n'
+xxd -r -p</pre>`, [
+        ['kodowanie', 'W jakim zapisie były dane? (słowo po polsku albo angielsku)', ['szesnastkowy', 'szesnastkowo', 'szesnastkowe', 'hex', 'hexadecimal', 'heksadecymalny', 'base16'], 'Jakie znaki występują w nazwach?'],
+        ['flaga', 'Odczytaj wyniesione dane. Jaka flaga w nich jest?', 'PA{dns_wynosi_dane}', 'Wytnij pierwszą część każdej nazwy, sklej bez znaków nowej linii i odkoduj.'],
+        ['rekordy', 'Ile rekordów miał wykradziony plik według tej wiadomości?', '1842', 'To w tym samym odkodowanym tekście.'],
+      ]],
+    ])),
+    soc(room('incydent', 'Reagowanie na incydent', 3, 40, [
+      ['Fazy reagowania', `<p>Reagowanie na incydent ma ustalony porządek, żeby w pośpiechu niczego nie pominąć. Najczęściej używa się faz z wytycznych NIST:</p><ol><li><b>Przygotowanie</b>: plany, kopie zapasowe, nagrywanie logów, zanim cokolwiek się stanie.</li><li><b>Wykrycie i analiza</b>: co się stało, kiedy i jak daleko sięga.</li><li><b>Powstrzymanie</b>: zatrzymanie szkód, np. odcięcie maszyny od sieci.</li><li><b>Usunięcie</b>: wyrzucenie atakującego: jego kont, plików, kluczy i zadań.</li><li><b>Odzyskiwanie</b>: powrót do pracy, np. z czystej kopii, pod obserwacją.</li><li><b>Wnioski</b>: co poprawić, żeby to się nie powtórzyło.</li></ol>`, [
+        ['odciecie', 'W której fazie odcinasz przejęty serwer od sieci?', ['powstrzymanie', 'containment'], 'Chodzi o zatrzymanie szkód, zanim zaczniesz sprzątać.'],
+        ['usuniecie', 'Kasujesz konto serwis2 i zadanie cron atakującego. Która to faza?', ['usunięcie', 'usuniecie', 'eradication'], 'Wyrzucasz atakującego z systemu.'],
+        ['kopia', 'Stawiasz serwer z czystej kopii zapasowej. Która to faza?', ['odzyskiwanie', 'recovery'], 'Powrót do normalnej pracy.'],
+        ['wnioski', 'Firma postanawia wymusić silne hasła i logowanie kluczem. Która to faza?', ['wnioski', 'lessons learned'], 'Ostatnia faza, po wszystkim.'],
+      ]],
+      ['Lista wskaźników (IOC)', `<p><b>IOC</b> (Indicator of Compromise, wskaźnik włamania) to konkretny ślad atakującego: adres, domena, plik, konto, klucz. Lista IOC trafia do zapory, systemu wykrywania i innych zespołów, które szukają tych samych śladów u siebie.</p><p>Zbierz wskaźniki tego włamania z poprzednich pokoi: logów (sprawy/auth.log), kopii serwera i nagrania ruchu. Zapisz je w pliku, po jednym w linii, i oceń narzędziem <code>ioc</code> na serwerze SOC. Uważaj na niewinne wpisy: zablokowanie adresu pracownika albo serwera firmy szkodzi bardziej niż pomaga.</p><pre>nano &lt;plik&gt;
+ioc &lt;plik&gt;</pre>`, [
+        ['flaga', 'Podaj flagę za kompletną listę bez fałszywych alarmów.', 'PA{lista_ioc_kompletna}', 'Narzędzie mówi, jakiego rodzaju wskaźnika brakuje: adres, domena, konto, skrypt, zadanie cron, klucz.'],
+      ]],
+      ['Zamknij wszystkie drzwi', `<p>Częsty błąd: zmienić hasło przejętego konta i uznać sprawę za zamkniętą. Atakujący zostawił sobie kilka dróg powrotu. Trzeba zamknąć każdą.</p>`, [
+        ['klucz', 'Po zmianie hasła konta backup atakujący nadal może się zalogować. Jaki plik to umożliwia? (nazwa pliku)', ['authorized_keys', '.ssh/authorized_keys', '/home/backup/.ssh/authorized_keys'], 'Logowanie SSH bez hasła.'],
+        ['konto', 'Które konto trzeba usunąć?', 'serwis2', 'Konto założone przez atakującego.'],
+        ['zapora', 'Jaki adres IP trzeba zablokować na zaporze?', '203.0.113.45', 'Adres, z którego przyszło włamanie i z którym rozmawiał beacon.'],
+        ['wyciek', 'Jaki plik z danymi wyciekł? Tę informację trzeba przekazać dalej, np. właścicielom danych.', ['klienci.csv', '/srv/kopie/klienci.csv'], 'Odkodowana wiadomość z pokoju o ruchu DNS.'],
       ]],
     ])),
   ],
