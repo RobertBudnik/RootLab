@@ -219,13 +219,37 @@ async function showRank() {
       <p>${above ? esc(gap ? x.rankGap(above.pos, above.name, gap) : x.rankTie(above.name)) : x.rankLead}</p></div></div>`);
 }
 
+// Statystyki: czas, skuteczność, wykres XP (SVG) i historia.
+function statsPanel() {
+  const x = t(), s = profile.stats, max = Math.max(10, ...s.chart.map((d) => d.xp));
+  const bars = s.chart.map((d, i) => {
+    const h = Math.round((d.xp / max) * 100);
+    return `<rect x="${i * 10 + 1}" y="${110 - h}" width="8" height="${Math.max(h, 1)}" rx="2" class="${d.xp ? 'on' : ''}"><title>${d.day}: ${d.xp} XP</title></rect>`;
+  }).join('');
+  const task = (id) => rooms().flatMap((r) => r.tasks).find((q) => q.id === id);
+  const date = (at) => new Date(at).toLocaleDateString(settings.lang, { day: 'numeric', month: 'short' });
+  return `<div class="panel stats"><h2>${x.stats}</h2>
+    <div class="tiles">
+      <div><span class="mut small">${x.activeTime} · ${x.today}</span><b>${x.dur(s.time.today)}</b></div>
+      <div><span class="mut small">${x.last7}</span><b>${x.dur(s.time.week)}</b></div>
+      <div><span class="mut small">${x.total}</span><b>${x.dur(s.time.total)}</b></div>
+      <div><span class="mut small">${x.noHint}</span><b>${s.noHint.all ? pct(s.noHint.full, s.noHint.all) : 0}%</b><span class="mut small">${x.noHintOf(s.noHint.full, s.noHint.all)}</span></div>
+    </div>
+    <p class="mut small">${x.idleNote}</p>
+    <h3>${x.xp30}</h3><svg class="chart" viewBox="0 0 300 112" preserveAspectRatio="none" role="img" aria-label="${x.xp30}">${bars}</svg>
+    <h3>${x.history}</h3>${s.history.length ? `<div class="list">${s.history.slice(0, 12).map((h) => {
+      const r = rooms().find((y) => y.id === h.room);
+      return `<button class="histrow" data-room="${h.room}"><span class="mut small">${date(h.at)}</span><span class="grow"><b>${esc(r.title)}</b><span class="mut small">${esc(task(h.id)?.question || '')}</span></span><b class="xptext">+${h.xp} XP</b></button>`;
+    }).join('')}</div>` : `<p class="mut">${x.noHistory}</p>`}</div>`;
+}
+
 function showProfile() {
   const x = t();
   page('profile', `<div class="two">${progressCard()}
     <div class="panel"><h2>${x.account}</h2><p class="mut">${x.solvedCount(profile.solved.length)} ${x.localOnly}</p>
       <p class="row"><button class="btn" id="export">${x.exportBtn}</button><button class="ghost" id="import">${x.importBtn}</button></p>
       <p class="mut small">${x.backupNote}</p><div class="err" id="perr"></div>
-      <p><button class="ghost" id="logout">${x.logout}</button></p></div></div>`);
+      <p><button class="ghost" id="logout">${x.logout}</button></p></div></div>${statsPanel()}`);
   $('#export').onclick = () => lab.exportProfile();
   $('#import').onclick = async () => {
     const res = await lab.importProfile();

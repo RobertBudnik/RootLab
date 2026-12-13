@@ -40,6 +40,25 @@ function week(u, now = new Date()) {
   return Array.from({ length: 7 }, () => { const on = days.has(day(d)); d.setDate(d.getDate() + 1); return on; });
 }
 
+const IDLE_MS = 5 * 60 * 1000; // przerwa dłuższa niż 5 minut nie liczy się do czasu pracy
+
+// Statystyki do profilu: czas pracy, historia, XP z 30 dni, skuteczność.
+function stats(u, now = new Date()) {
+  const time = u.activity?.days || {};
+  const sum = (days) => days.reduce((s, d) => s + (time[d] || 0), 0);
+  const lastDays = (n) => Array.from({ length: n }, (_, i) => { const d = new Date(now); d.setDate(d.getDate() - (n - 1 - i)); return day(d); });
+  const solved = Object.entries(u.solved).filter(([id]) => TASKS.has(id));
+  const xpByDay = {};
+  for (const [, s] of solved) xpByDay[day(new Date(s.at))] = (xpByDay[day(new Date(s.at))] || 0) + s.xp;
+  const full = solved.filter(([id, s]) => s.xp === TASK_XP[TASKS.get(id).room.level]).length;
+  return {
+    time: { today: time[day(now)] || 0, week: sum(lastDays(7)), total: sum(Object.keys(time)) },
+    chart: lastDays(30).map((d) => ({ day: d, xp: xpByDay[d] || 0 })),
+    history: solved.sort((a, b) => b[1].at - a[1].at).slice(0, 50).map(([id, s]) => ({ id, room: TASKS.get(id).room.id, at: s.at, xp: s.xp })),
+    noHint: { full, all: solved.length },
+  };
+}
+
 class Store {
   constructor(dir) {
     this.file = path.join(dir, 'konta.json');
@@ -106,6 +125,20 @@ class Store {
     this.save();
   }
 
+  // Ślad aktywności (pisanie w terminalu, odpowiedź). Liczy odstępy krótsze niż 5 minut.
+  activity(now = Date.now()) {
+    const u = this.user;
+    if (!u) return;
+    u.activity ||= { last: 0, days: {} };
+    const gap = now - u.activity.last;
+    if (gap > 0 && gap < IDLE_MS) {
+      const key = day(new Date(now));
+      u.activity.days[key] = (u.activity.days[key] || 0) + Math.round(gap / 1000);
+    }
+    u.activity.last = now;
+    this.save();
+  }
+
   onboarded() { if (this.user) { this.user.onboarded = true; this.save(); } }
 
   profile() {
@@ -115,7 +148,7 @@ class Store {
     const next = RANKS.findIndex((min) => min > xp);
     return {
       name: u.name, xp, streak: streak(u), week: week(u), tier: u.tier || 'zero',
-      rank: rankOf(xp), rankXp: RANKS[rankOf(xp)], onboarded: !!u.onboarded,
+      rank: rankOf(xp), rankXp: RANKS[rankOf(xp)], onboarded: !!u.onboarded, stats: stats(u),
       next: next > 0 ? { xp: RANKS[next], rank: next } : null,
       solved: Object.keys(u.solved).filter((id) => TASKS.has(id)), hints: Object.keys(u.hints),
       last: Object.entries(u.solved).filter(([id]) => TASKS.has(id)).sort((a, b) => b[1].at - a[1].at)[0]?.[0] || null,
@@ -147,7 +180,7 @@ class Store {
     const full = TASK_XP[task.room.level];
     const xp = u.hints[id] ? full / 2 : full;
     u.solved[id] = { xp, at: Date.now() };
-    this.save();
+    this.activity();
     return { ok: true, xp };
   }
 
@@ -169,4 +202,4 @@ class Store {
   }
 }
 
-module.exports = { Store, TASKS, streak };
+module.exports = { Store, TASKS, streak, stats };

@@ -51,6 +51,7 @@ module.exports = function registerLab() {
   ipcMain.handle('user:hint', (_e, id) => attempt(() => store.hint(id)));
   ipcMain.handle('user:answer', (_e, id, text) => ({ ...store.answer(id, text), ...account() }));
   ipcMain.handle('user:leaderboard', () => store.leaderboard());
+  ipcMain.on('user:activity', () => { if (lab.phase === 'running') store.activity(); });
   ipcMain.handle('user:password', (_e, oldPass, newPass) => attempt(() => store.changePassword(oldPass, newPass)));
   ipcMain.handle('user:delete', (_e, pass) => attempt(() => store.deleteAccount(pass)));
   ipcMain.handle('user:onboarded', () => attempt(() => store.onboarded()));

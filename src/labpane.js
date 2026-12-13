@@ -7,6 +7,9 @@ window.LabPane = (() => {
   let st = { phase: 'idle', log: [] }, pre, visible = false, listener = () => {};
   let tabs = [], active = null, nextId = 1, fontSize = DEFAULT_FONT;
 
+  let lastActivity = 0;
+  const active30 = () => { if (Date.now() - lastActivity > 30000) { lastActivity = Date.now(); lab.activity(); } };
+
   // ---- karty terminala ----
   function makeTab() {
     if (tabs.length >= MAX_TABS) return;
@@ -18,7 +21,7 @@ window.LabPane = (() => {
     term.loadAddon(fit); term.loadAddon(search);
     term.open(el);
     const tab = { id: nextId++, term, fit, search, el, connected: false };
-    term.onData((d) => lab.termInput(tab.id, d));
+    term.onData((d) => { lab.termInput(tab.id, d); active30(); });
     term.onResize(({ cols, rows }) => lab.termResize(tab.id, cols, rows));
     term.attachCustomKeyEventHandler((e) => keys(e));
     el.addEventListener('contextmenu', (e) => { e.preventDefault(); menu(tab); });

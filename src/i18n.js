@@ -56,6 +56,10 @@ window.I18N = {
       find: 'Szukaj w terminalu', notFound: 'Brak', prev: 'Poprzednie', next: 'Następne', closeFind: 'Zamknij szukanie',
       menu: { copy: 'Kopiuj', paste: 'Wklej', selectAll: 'Zaznacz wszystko', find: 'Szukaj… (Cmd+F)', clear: 'Wyczyść ekran' },
     },
+    stats: 'Statystyki', activeTime: 'Czas aktywnej pracy w labie', today: 'Dziś', last7: '7 dni', total: 'Łącznie',
+    dur: (s) => (s < 3600 ? `${Math.floor(s / 60)} min` : `${Math.floor(s / 3600)} h ${Math.floor(s / 60) % 60} min`),
+    noHint: 'Bez podpowiedzi', noHintOf: (a, b) => `${a} z ${b} zadań`, xp30: 'XP z ostatnich 30 dni',
+    history: 'Historia zadań', noHistory: 'Jeszcze nic nie rozwiązano.', idleNote: 'Liczy się pisanie w terminalu i odpowiedzi; przerwy dłuższe niż 5 minut pomijam.',
     textSize: 'Rozmiar tekstu', contrast: 'Wysoki kontrast', on: 'Włączony', off: 'Wyłączony',
     termFont: 'Czcionka terminala', termFontHint: 'W terminalu: Cmd+plus, Cmd+minus, Cmd+0.',
     tour: [
@@ -122,6 +126,10 @@ window.I18N = {
       find: 'Find in terminal', notFound: 'None', prev: 'Previous', next: 'Next', closeFind: 'Close search',
       menu: { copy: 'Copy', paste: 'Paste', selectAll: 'Select all', find: 'Find… (Cmd+F)', clear: 'Clear screen' },
     },
+    stats: 'Statistics', activeTime: 'Active time in the lab', today: 'Today', last7: '7 days', total: 'Total',
+    dur: (s) => (s < 3600 ? `${Math.floor(s / 60)} min` : `${Math.floor(s / 3600)} h ${Math.floor(s / 60) % 60} min`),
+    noHint: 'Without hints', noHintOf: (a, b) => `${a} of ${b} tasks`, xp30: 'XP in the last 30 days',
+    history: 'Task history', noHistory: 'Nothing solved yet.', idleNote: 'Typing in the terminal and answers count; breaks longer than 5 minutes are skipped.',
     textSize: 'Text size', contrast: 'High contrast', on: 'On', off: 'Off',
     termFont: 'Terminal font size', termFontHint: 'In the terminal: Cmd+plus, Cmd+minus, Cmd+0.',
     tour: [
