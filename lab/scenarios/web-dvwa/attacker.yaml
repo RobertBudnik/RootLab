@@ -1,0 +1,93 @@
+# Atakujący: Debian 13 ARM64 + metapakiet narzędzi Kali.
+minimumLimaVersion: "2.0.0"
+vmType: vz
+arch: aarch64
+images:
+- location: "https://cloud.debian.org/images/cloud/trixie/20261130-2678/debian-13-genericcloud-arm64-20261130-2678.qcow2"
+  arch: aarch64
+  digest: "sha512:8254d49dc756d25f7b0f4cf867eeef535882603734e8db258670da42e29cc58dc0c0b72792ae4be26a64aa75d9be80c608cba7e5928822f36394ea2b5ae7a050"
+mountTypesUnsupported: [9p]
+cpus: 2
+memory: "3GiB"
+disk: "30GiB"
+user: {name: student}
+mounts: []
+containerd: {system: false, user: false}
+ssh: {loadDotSSHPubKeys: false, forwardAgent: false}
+networks:
+- lima: user-v2
+portForwards:
+- {guestIP: "0.0.0.0", guestIPMustBeZero: false, proto: any, ignore: true}
+param:
+  paOwner: pentest-academy
+provision:
+- mode: data
+  path: /opt/pa-install-firewall.sh
+  content: |
+    #!/bin/bash
+    # Od następnego startu VM ruch wychodzący tylko do podsieci laboratorium.
+    set -eu
+    cat > /etc/nftables-pa.nft <<'NFT'
+    table inet pa {
+      chain output {
+        type filter hook output priority -10; policy accept;
+        oifname "lo" accept
+        oifname "docker0" accept
+        oifname "br-*" accept
+        ct state established,related accept
+        ip daddr 192.168.104.2 drop
+        ip daddr 192.168.104.0/24 accept
+        udp dport 67 accept
+        icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert, nd-router-solicit } accept
+        drop
+      }
+      chain forward {
+        type filter hook forward priority -10; policy accept;
+        ct state established,related accept
+        iifname "br-*" oifname "br-*" accept
+        iifname "br-*" ip daddr 192.168.104.2 drop
+        iifname "br-*" ip daddr != 192.168.104.0/24 drop
+        iifname "docker0" ip daddr != 192.168.104.0/24 drop
+      }
+    }
+    NFT
+    cat > /etc/systemd/system/pa-firewall.service <<'UNIT'
+    [Unit]
+    Description=Pentest Academy - izolacja laboratorium
+    After=network-pre.target
+    [Service]
+    Type=oneshot
+    ExecStart=/usr/sbin/nft -f /etc/nftables-pa.nft
+    RemainAfterExit=yes
+    [Install]
+    WantedBy=multi-user.target
+    UNIT
+    systemctl enable pa-firewall.service
+- mode: system
+  script: |
+    #!/bin/bash
+    set -eux -o pipefail
+    echo "{{.Param.paOwner}}" > /etc/pa-owner
+    # Obejście Debian 13: LLMNR opóźnia logowanie SSH (lima-vm/lima#5389)
+    mkdir -p /etc/systemd/resolved.conf.d
+    printf '[Resolve]\nLLMNR=no\n' > /etc/systemd/resolved.conf.d/10-lima-disable-llmnr.conf
+    systemctl restart systemd-resolved || true
+    [ -f /var/lib/pa-provisioned ] && exit 0
+    export DEBIAN_FRONTEND=noninteractive
+    apt-get update
+    apt-get install -y ca-certificates curl gnupg nftables
+    key=/usr/share/keyrings/kali-archive-keyring.gpg
+    curl -fsSL https://archive.kali.org/archive-keyring.gpg -o "$key"
+    gpg --show-keys --with-colons "$key" | grep -q '^fpr:::::::::827C8569F2518CC677FECA1AED65462EC8D5E4C5:'
+    echo "deb [signed-by=$key] https://http.kali.org/kali kali-rolling main contrib non-free non-free-firmware" > /etc/apt/sources.list.d/kali.list
+    printf 'Package: *\nPin: release n=kali-rolling\nPin-Priority: 100\n' > /etc/apt/preferences.d/kali
+    apt-get update
+    echo 'wireshark-common wireshark-common/install-setuid boolean false' | debconf-set-selections
+    echo 'libc6 libraries/restart-without-asking boolean true' | debconf-set-selections
+    apt-get install -y --no-install-recommends -o Dpkg::Options::=--force-confold -t kali-rolling \
+      kali-tools-top10 nmap hydra sqlmap gobuster john dirb wordlists openssh-client smbclient ftp netcat-openbsd tcpdump
+    echo 'export PATH="$PATH:/usr/sbin"' > /etc/profile.d/pa-path.sh
+    for t in nmap hydra sqlmap gobuster john; do test -n "$(PATH=$PATH:/usr/sbin command -v $t)"; done
+    apt-get clean
+    /bin/bash /opt/pa-install-firewall.sh
+    touch /var/lib/pa-provisioned

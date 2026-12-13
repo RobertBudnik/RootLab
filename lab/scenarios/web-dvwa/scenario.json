@@ -1,0 +1,52 @@
+{
+  "id": "web-dvwa",
+  "title": "Web: DVWA",
+  "intro": "Cel to Ubuntu z celowo podatną aplikacją DVWA. Atakujesz wyłącznie ten adres.",
+  "tasks": [
+    {
+      "id": "port",
+      "title": "Znajdź otwarty port",
+      "body": "Przeskanuj cel: nmap -sV <IP>. Na którym porcie działa HTTP?",
+      "answers": [
+        "48449a14a4ff7d79bb7a1b6f3d488eba397c36ef25634c111b49baf362511afc"
+      ],
+      "hint": "nmap -sV <IP>"
+    },
+    {
+      "id": "server",
+      "title": "Rozpoznaj serwer",
+      "body": "Jaki serwer WWW pokazuje nmap? (jedno słowo)",
+      "answers": [
+        "d7e04cba6a8ba148c966860632ef3636c77935984791f36ce5457016d7c313da"
+      ],
+      "hint": "Kolumna VERSION w wyniku nmap -sV."
+    },
+    {
+      "id": "enum",
+      "title": "Enumeracja katalogów",
+      "body": "Uruchom gobuster. Pod jaką ścieżką jest strona logowania? (nazwa pliku)",
+      "answers": [
+        "b5866acb4c2b0d900c2623c453f9cf056193de7d29b280e8a9ceb7ef94bd28ad"
+      ],
+      "hint": "gobuster dir -u http://<IP>/ -w /usr/share/wordlists/dirb/common.txt -x php"
+    },
+    {
+      "id": "login",
+      "title": "Słabe hasło",
+      "body": "Zaloguj się jako admin. Jakie ma hasło?",
+      "answers": [
+        "5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8"
+      ],
+      "hint": "Lista popularnych haseł wystarczy. Albo hydra."
+    },
+    {
+      "id": "flag",
+      "title": "Flaga",
+      "body": "W DVWA wejdź w Command Injection i odczytaj /var/www/flag.txt. Wpisz całą flagę.",
+      "answers": [
+        "cff9897e89182fdf32f48c78ba3fc753a7fa0e0598eb02c76c791bd0b48a6d49"
+      ],
+      "hint": "127.0.0.1; cat /var/www/flag.txt"
+    }
+  ]
+}
