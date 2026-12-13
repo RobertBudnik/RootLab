@@ -5,6 +5,7 @@ const $$ = (s) => document.querySelectorAll(s);
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 let profile = null, paths = [], unlockShare = 0.8, currentPath = null, settings = { lang: 'pl', theme: 'system', sessionHours: 2 }, version = '';
+let badgeDefs = [];
 let view = 'learn', roomId = null, ip = null, socIp = null, socBusy = false, filter = null, registering = true, tier = 'basic';
 let openSections = new Set();
 window.T = () => I18N[settings.lang] || I18N.pl;
@@ -33,8 +34,31 @@ const locked = (p) => {
 };
 const paint = () => $$('.bar i[data-w]').forEach((i) => { i.style.width = `${i.dataset.w}%`; });
 
+// Okienko w rogu: nowa odznaka.
+function badgeToast(id) {
+  const b = badgeDefs.find((d) => d.id === id);
+  if (!b) return;
+  const el = document.createElement('div');
+  el.className = 'toast';
+  el.setAttribute('role', 'status');
+  el.innerHTML = `<span class="ticon">${b.icon}</span><span><span class="small mut">${t().newBadge}</span><b>${esc(b.name)}</b><span class="small">${esc(b.desc)}</span></span>`;
+  document.body.appendChild(el);
+  setTimeout(() => el.classList.add('out'), 4200);
+  setTimeout(() => el.remove(), 4800);
+}
+
+function badgesPanel() {
+  const x = t(), got = new Set(profile.badges);
+  return `<div class="panel badges"><div class="modhead"><h2>${x.badgesTitle}</h2><span class="sp"></span><span class="mut small">${got.size}/${badgeDefs.length}</span></div>
+    <div class="bgrid">${badgeDefs.map((b) => `<div class="badge ${got.has(b.id) ? 'on' : ''}" title="${esc(b.desc)}">
+      <span class="bicon">${got.has(b.id) ? b.icon : '🔒'}</span><b>${esc(b.name)}</b><span class="mut small">${esc(b.desc)}</span></div>`).join('')}</div></div>`;
+}
+
 function apply(data) {
+  const before = profile && data.profile && profile.name === data.profile.name ? profile.badges : null;
   profile = data.profile; paths = data.paths;
+  if (data.badgeDefs) badgeDefs = data.badgeDefs;
+  if (before) profile?.badges.filter((id) => !before.includes(id)).forEach((id, i) => setTimeout(() => badgeToast(id), i * 900));
   if (data.unlockShare) unlockShare = data.unlockShare;
   if (currentPath) currentPath = paths.find((p) => p.id === currentPath.id) || null;
   if (data.settings) {
@@ -53,6 +77,8 @@ function statics() {
   $$('[data-t]').forEach((el) => { el.textContent = x[el.dataset.t]; });
   $('#apass').placeholder = x.passHint;
   $('#perks').innerHTML = x.perks.map((p) => `<li>${esc(p)}</li>`).join('');
+  $('#ppreview').innerHTML = paths.map((p) => `<span class="pp" ${pc(p)}><span class="picon">${look(p)[1]}</span><span><b>${esc(p.title)}</b>
+    <span class="mut small">${p.career ? esc(x.careers[p.career]) : x.rooms(p.rooms.length)}</span></span></span>`).join('');
   const all = rooms().flatMap((r) => r.tasks);
   $('#counts').textContent = x.counts(paths.length, all.length);
   $$('[data-tier]').forEach((b) => { b.textContent = x.tierPick[b.dataset.tier]; });
@@ -117,7 +143,7 @@ function quickStats() {
   const x = t(), all = rooms(), fin = all.filter((r) => done(r.tasks) === r.tasks.length).length;
   const toNext = profile.next ? profile.next.xp - profile.xp : 0;
   return `<div class="qstats">
-    <div><span class="qi">🎖️</span><span><b>${esc(x.ranks[profile.rank])}</b><span class="mut small">${profile.next ? x.toRank(toNext, x.ranks[profile.next.rank]) : x.maxRank}</span></span></div>
+    <div><span class="qi">🎖️</span><span><b>${esc(x.ranks[profile.rank])}</b><span class="mut small">${profile.next ? x.toRank(x.ranks[profile.next.rank], toNext) : x.maxRank}</span></span></div>
     <div><span class="qi">⭐</span><span><b class="xptext">${profile.xp} XP</b><span class="mut small">${x.xpTotal}</span></span></div>
     <div><span class="qi">🔥</span><span><b class="seriatext">${x.days(profile.streak)}</b><span class="mut small">${x.streakLabel}</span></span></div>
     <div><span class="qi">🏁</span><span><b>${fin}/${all.length}</b><span class="mut small">${x.roomsDone}</span></span></div></div>`;
@@ -248,6 +274,7 @@ function roomPane() {
 
   $('#back').onclick = showLearn;
   $('#backpath').onclick = () => showPath(p.id);
+  if ($('#backpath2')) $('#backpath2').onclick = () => showPath(p.id);
   const nextBtn = $('#nextroom');
   if (nextBtn) nextBtn.onclick = () => openRoom(nextBtn.dataset.next);
   $$('#roompane [data-section]').forEach((b) => { b.onclick = () => {
@@ -283,10 +310,17 @@ function roomPane() {
   paint();
 }
 
+// Koniec pokoju: zdobyte XP, podpowiedzi i jeden wyraźny przycisk dalej.
 function finished(r) {
-  const all = rooms(), next = all.slice(all.indexOf(r) + 1).find((y) => done(y.tasks) < y.tasks.length);
-  return `<div class="panel finished"><b class="good">${t().roomFinished}</b>
-    ${next ? `<button class="btn" id="nextroom" data-next="${next.id}">${esc(t().next(next.title))}</button>` : ''}</div>`;
+  const x = t(), all = rooms(), p = pathOf(r.id);
+  const inPath = p.rooms.slice(p.rooms.findIndex((y) => y.id === r.id) + 1).find((y) => done(y.tasks) < y.tasks.length);
+  const next = inPath || all.find((y) => done(y.tasks) < y.tasks.length && !locked(pathOf(y.id)));
+  const xp = r.tasks.reduce((s, q) => s + (profile.solvedXp?.[q.id] || 0), 0);
+  const hints = r.tasks.filter((q) => profile.hints.includes(q.id)).length;
+  return `<div class="panel finished celebrate" ${pc(p)}><div class="burst" aria-hidden="true">${['🎉', '✨', '⭐', '🚩', '✨', '🎉'].map((c, i) => `<i style="--i:${i}">${c}</i>`).join('')}</div>
+    <div class="grow"><b class="ftitle">${x.roomFinished}</b>
+      <div class="fstats"><span><b class="xptext">+${xp} XP</b> ${x.earned}</span><span><b>${r.tasks.length}</b> ${x.tasksWord}</span><span><b>${hints}</b> ${x.hintsWord}</span></div></div>
+    ${next ? `<button class="btn big" id="nextroom" data-next="${next.id}">${esc(x.next(next.title))}</button>` : `<button class="btn big" id="backpath2">${x.paths}</button>`}</div>`;
 }
 
 function openRoom(id) {
@@ -300,12 +334,12 @@ function openRoom(id) {
   LabPane.show(true);
 }
 
-function progressCard() {
+function progressCard(compact) {
   const x = t();
   const span = profile.next ? profile.next.xp - profile.rankXp : 1;
   const into = profile.next ? profile.xp - profile.rankXp : 1;
-  return `<div class="panel"><h1>${esc(profile.name)}</h1><p class="mut">${x.rankLine(x.ranks[profile.rank], profile.xp)}</p>${bar(into, span)}
-    <p class="mut small">${profile.next ? x.toRank(x.ranks[profile.next.rank], profile.next.xp - profile.xp) : x.topRank}</p>
+  return `<div class="panel">${compact ? '' : `<h1>${esc(profile.name)}</h1><p class="mut">${x.rankLine(x.ranks[profile.rank], profile.xp)}</p>${bar(into, span)}
+    <p class="mut small">${profile.next ? x.toRank(x.ranks[profile.next.rank], profile.next.xp - profile.xp) : x.topRank}</p>`}
     <div class="streakbox"><b class="seriatext">${x.streak(x.days(profile.streak))}</b>
       <div class="week">${x.weekDays.map((d, i) => `<span class="${profile.week[i] ? 'on' : ''}">${d}</span>`).join('')}</div>
       <span class="mut small">${x.dayOff}</span></div>
@@ -319,11 +353,14 @@ async function showRank() {
   const x = t(), rows = await lab.leaderboard();
   const mine = rows.findIndex((u) => u.me), above = rows[mine - 1];
   const gap = above ? above.xp - rows[mine].xp : 0;
-  page('rank', `<div class="two">${progressCard()}
-    <div class="panel"><h1>${x.rankTitle}</h1><p class="mut">${x.rankSub}</p>
-      <div class="list">${rows.map((u) => `<div class="rankrow ${u.me ? 'me' : ''}"><b class="mut">${u.pos}</b><b class="grow">${esc(u.name)}</b>
+  const medal = ['🥇', '🥈', '🥉'];
+  page('rank', `<div class="panel"><h1>${x.rankTitle}</h1><p class="mut">${x.rankSub}</p>
+      ${rows.length >= 3 ? `<div class="podium">${rows.slice(0, 3).map((u, i) => `<div class="pod p${i + 1} ${u.me ? 'me' : ''}"><span class="medal">${medal[i]}</span>
+        <span class="bigavatar sm">${esc(u.name[0].toUpperCase())}</span><b>${esc(u.name)}</b><span class="mut small">${esc(x.ranks[u.rank])}</span><b class="xptext">${u.xp} XP</b></div>`).join('')}</div>` : ''}
+      <div class="list">${rows.slice(rows.length >= 3 ? 3 : 0).map((u) => `<div class="rankrow ${u.me ? 'me' : ''}"><b class="mut">${u.pos}</b><span class="bigavatar xs">${esc(u.name[0].toUpperCase())}</span><b class="grow">${esc(u.name)}</b>
         <span class="mut small">${esc(x.ranks[u.rank])}</span><b class="xptext">${u.xp} XP</b></div>`).join('')}</div>
-      <p>${above ? esc(gap ? x.rankGap(above.pos, above.name, gap) : x.rankTie(above.name)) : x.rankLead}</p></div></div>`);
+      <p class="rankmsg">${above ? esc(gap ? x.rankGap(above.pos, above.name, gap) : x.rankTie(above.name)) : x.rankLead}</p></div>
+    <div class="two gap">${progressCard()}<div class="panel"><h2>${x.climbTitle}</h2><ul class="tips">${x.climbTips.map((s) => `<li>${esc(s)}</li>`).join('')}</ul></div></div>`);
 }
 
 // Statystyki: czas, skuteczność, wykres XP (SVG) i historia.
@@ -350,9 +387,19 @@ function statsPanel() {
     }).join('')}</div>` : `<p class="mut">${x.noHistory}</p>`}</div>`;
 }
 
+function profileHero() {
+  const x = t(), span = profile.next ? profile.next.xp - profile.rankXp : 1, into = profile.next ? profile.xp - profile.rankXp : 1;
+  return `<div class="panel phero"><span class="bigavatar">${esc(profile.name[0].toUpperCase())}</span><div class="grow">
+    <h1>${esc(profile.name)}</h1><span class="mut">${esc(x.rankLine(x.ranks[profile.rank], profile.xp))}</span>${bar(into, span)}
+    <span class="mut small">${profile.next ? esc(x.toRank(x.ranks[profile.next.rank], profile.next.xp - profile.xp)) : x.topRank}</span></div>
+    <div class="pnums"><div><b class="seriatext">${profile.streak}</b><span class="mut small">${x.streakLabel}</span></div>
+      <div><b>${profile.solved.length}</b><span class="mut small">${x.tasksWord}</span></div>
+      <div><b>${profile.badges.length}</b><span class="mut small">${x.badgesWord}</span></div></div></div>`;
+}
+
 function showProfile() {
   const x = t();
-  page('profile', `<div class="two">${progressCard()}
+  page('profile', `${profileHero()}${badgesPanel()}<div class="two">${progressCard(true)}
     <div class="panel"><h2>${x.account}</h2><p class="mut">${x.solvedCount(profile.solved.length)} ${x.localOnly}</p>
       <p class="row"><button class="btn" id="export">${x.exportBtn}</button><button class="ghost" id="import">${x.importBtn}</button></p>
       <p class="mut small">${x.backupNote}</p><div class="err" id="perr"></div>

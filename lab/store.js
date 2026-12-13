@@ -5,12 +5,15 @@ const fs = require('fs');
 const path = require('path');
 const { PATHS } = require('./content');
 const { MAP, UNLOCK_SHARE } = require('./map');
+const badges = require('./badges');
 
 const TASK_XP = { 1: 10, 2: 20, 3: 30 };
 const RANKS = [0, 100, 300, 600, 1000, 1400]; // progi XP; nazwy rang są w tłumaczeniach
 const rankOf = (xp) => RANKS.filter((min) => min <= xp).length - 1;
 const TASKS = new Map(PATHS.flatMap((p) => p.rooms.flatMap((r) => r.tasks.map((t) => [t.id, { ...t, room: r }]))));
 
+const ROOMS = new Map(PATHS.flatMap((p) => p.rooms).map((r) => [r.id, r]));
+const MAP_PATHS = MAP.map((p) => ({ id: p.id, rooms: p.modules.flatMap(([, items]) => items.filter((it) => typeof it === 'string')) }));
 const day = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const xpOf = (u) => Object.values(u.solved).reduce((sum, s) => sum + s.xp, 0);
 
@@ -158,8 +161,10 @@ class Store {
     return {
       name: u.name, xp, streak: streak(u), week: week(u), tier: u.tier || 'zero',
       rank: rankOf(xp), rankXp: RANKS[rankOf(xp)], onboarded: !!u.onboarded, stats: stats(u), skipped: u.skipped || [],
+      badges: badges.earned(u, { rooms: ROOMS, paths: MAP_PATHS, streak: streak(u), xp }),
       next: next > 0 ? { xp: RANKS[next], rank: next } : null,
-      solved: Object.keys(u.solved).filter((id) => TASKS.has(id)), hints: Object.keys(u.hints),
+      solved: Object.keys(u.solved).filter((id) => TASKS.has(id)),
+      solvedXp: Object.fromEntries(Object.entries(u.solved).filter(([id]) => TASKS.has(id)).map(([id, s]) => [id, s.xp])), hints: Object.keys(u.hints),
       last: Object.entries(u.solved).filter(([id]) => TASKS.has(id)).sort((a, b) => b[1].at - a[1].at)[0]?.[0] || null,
     };
   }
