@@ -1,6 +1,6 @@
 (() => {
 const KEY = 'pentest-academy-v1';
-const S = JSON.parse(localStorage.getItem(KEY) || '{"p":{}}');
+const S = JSON.parse(localStorage.getItem(KEY) || '{"p":{}}'); S.ctf ||= { solved:{}, hint:{} };
 const save = () => localStorage.setItem(KEY, JSON.stringify(S));
 const prog = id => (S.p[id] ||= { lesson:false, lab:0, quiz:false });
 const labDone = m => prog(m.id).lab >= m.lab.tasks.length;
@@ -11,15 +11,17 @@ const esc = t => t.replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c
 let cur = null, tab = 'lesson';
 
 function nav() {
-  let h = '';
+  const ctfPts = () => CTF.reduce((t,c)=>t+(S.ctf.solved[c.id]||0),0);
+  let h = `<div class="item ${cur==='__ctf'?'on':''}" id="ctfnav">🚩 Tryb CTF<span class="ck">${Object.keys(S.ctf.solved).length}/${CTF.length}</span></div>`;
   STAGES.forEach(st => {
     h += `<div class="stg" style="color:${st.color}">${st.name}</div>`;
     MODULES.filter(m => m.stage === st.id).forEach(m =>
       h += `<div class="item ${cur===m.id?'on':''}" data-id="${m.id}">${m.icon} ${m.title}${modDone(m)?'<span class="ck">✔</span>':''}</div>`);
   });
   $('#nav').innerHTML = h;
-  document.querySelectorAll('.item').forEach(e => e.onclick = () => open(e.dataset.id));
-  const xp = MODULES.reduce((a,m)=>a+XP(m),0), done = MODULES.filter(modDone).length;
+  document.querySelectorAll('.item[data-id]').forEach(e => e.onclick = () => open(e.dataset.id));
+  $('#ctfnav').onclick = ctfHome;
+  const xp = MODULES.reduce((a,m)=>a+XP(m),0) + ctfPts(), done = MODULES.filter(modDone).length;
   $('#xp').textContent = `⭐ ${xp} XP · ${rank(xp)}`;
   $('#pbar').style.width = (done/MODULES.length*100)+'%';
   $('#ptxt').textContent = `${done} / ${MODULES.length} modułów ukończonych`;
@@ -33,9 +35,10 @@ function home() {
   <div class="sub">Od zera do pentestera: ${MODULES.length} modułów, lekcje + symulowane laby + quizy.</div>
   <div class="warn">⚖️ Wszystkie ćwiczenia to <b>bezpieczne symulacje</b>. Prawdziwe testy wolno wykonywać wyłącznie na własnych systemach lub za pisemną zgodą właściciela.</div>
   ${next?`<h2>Kontynuuj</h2><div class="grid"><div class="tile" data-id="${next.id}"><b>${next.icon} ${next.title}</b><span>${next.intro}</span></div></div>`:'<h2>🎉 Ukończyłeś kurs! Czas na TryHackMe, CTF-y i certyfikaty.</h2>'}
-  <h2>Cała ścieżka</h2>` + STAGES.map(st => `<h3 style="color:${st.color}">${st.name}</h3><div class="grid">` +
+  <div class="grid" style="margin-top:12px"><div class="tile" id="ctft"><b>🚩 Tryb CTF</b><span>${CTF.length} zadań z flagami · wpisz flagę, zdobywaj punkty</span></div></div><h2>Cała ścieżka</h2>` + STAGES.map(st => `<h3 style="color:${st.color}">${st.name}</h3><div class="grid">` +
     MODULES.filter(m=>m.stage===st.id).map(m=>`<div class="tile" data-id="${m.id}"><b>${m.icon} ${m.title} ${modDone(m)?'✔':''}</b><span>${XP(m)} XP</span></div>`).join('')+'</div>').join('');
-  document.querySelectorAll('.tile').forEach(e => e.onclick = () => open(e.dataset.id));
+  document.querySelectorAll('.tile[data-id]').forEach(e => e.onclick = () => open(e.dataset.id));
+  const ct = $('#ctft'); if (ct) ct.onclick = ctfHome;
 }
 
 function open(id, t='lesson') { cur = id; tab = t; render(); }
@@ -92,6 +95,42 @@ function quiz(m) {
     });
   };
   step();
+}
+
+const CATDESC = {Start:'Rozgrzewka.',Linux:'Poruszanie się po systemie plików.',Crypto:'Kodowanie, szyfry i hashe.',Web:'Analiza stron i ciasteczek.',Forensics:'Analiza logów i wiadomości.',Network:'Analiza ruchu sieciowego.',Reverse:'Co kryje się w pliku binarnym.'};
+const sha256 = async t => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))].map(b=>b.toString(16).padStart(2,'0')).join('');
+function ctfHome() {
+  cur = '__ctf'; nav();
+  const pts = CTF.reduce((t,c)=>t+(S.ctf.solved[c.id]||0),0), max = CTF.reduce((t,c)=>t+c.pts,0);
+  const cats = [...new Set(CTF.map(c=>c.cat))];
+  $('#main').innerHTML = `<h1>🚩 Tryb CTF</h1><div class="sub">Capture The Flag: znajdź flagę w formacie <code>FLAG{...}</code>. ${Object.keys(S.ctf.solved).length}/${CTF.length} zadań · ${pts}/${max} pkt</div>
+  <div class="warn">Każde zadanie to bezpieczna, zamknięta symulacja z własnym wirtualnym terminalem. Wpisz <code>help</code>, żeby zobaczyć dostępne komendy.</div>` +
+  cats.map(cat => `<h3>${cat} <span style="color:var(--mut);font-weight:400;font-size:13px">${CATDESC[cat]||''}</span></h3><div class="grid">` +
+    CTF.filter(c=>c.cat===cat).map(c=>`<div class="tile" data-c="${c.id}"><b>${c.title} ${S.ctf.solved[c.id]!==undefined?'✔':''}</b><span>${c.pts} pkt</span></div>`).join('')+'</div>').join('');
+  document.querySelectorAll('.tile[data-c]').forEach(e => e.onclick = () => ctfOpen(e.dataset.c));
+}
+function ctfOpen(id) {
+  cur = '__ctf'; const c = CTF.find(x=>x.id===id), sh = makeShell(c.fs), solved = S.ctf.solved[id] !== undefined;
+  const cost = Math.max(5, Math.round(c.pts*0.25));
+  $('#main').innerHTML = `<h1>🚩 ${c.title}</h1><div class="sub">${c.cat} · ${c.pts} pkt ${solved?'· ✔ rozwiązane':''}</div>
+  <div class="card"><h3>Zadanie</h3>W wirtualnym środowisku jest ukryta flaga <code>FLAG{...}</code>. Znajdź ją, używając terminala.
+  <div class="why">Pliki w środowisku: <code>${Object.keys(c.fs).join('</code> <code>')}</code></div></div>
+  <div class="term"><div id="out">Wirtualny terminal CTF. Wpisz help.\n</div><div class="pr"><span>ctf@lab:~$</span><input id="cmd" autocomplete="off" spellcheck="false"></div></div>
+  <div class="card" style="margin-top:14px"><h3>Zgłoś flagę</h3><input id="flag" placeholder="FLAG{...}" class="fi"><button class="btn" id="sub">Sprawdź</button> <button class="ghost" id="hint" style="padding:9px 14px">Podpowiedź (−${cost} pkt)</button><div id="res" class="why" style="margin-top:8px"></div></div>
+  <button class="ghost" id="back" style="padding:8px 14px">← Wszystkie zadania</button>`;
+  const out = $('#out'), inp = $('#cmd'); inp.focus();
+  const print = t => { out.innerHTML += esc(String(t)) + '\n'; out.scrollTop = out.scrollHeight; };
+  inp.onkeydown = e => { if (e.key !== 'Enter') return; const v = inp.value.trim(); inp.value = ''; if (!v) return; print('$ ' + v); if (v === 'clear') { out.innerHTML = ''; return; } print(sh(v)); };
+  $('#hint').onclick = () => { if (!S.ctf.hint[id]) { S.ctf.hint[id] = true; save(); } $('#res').textContent = '💡 ' + c.hint; };
+  if (S.ctf.hint[id]) $('#res').textContent = '💡 ' + c.hint;
+  $('#sub').onclick = async () => {
+    const v = $('#flag').value.trim(); if (!v) return;
+    if (await sha256(v) === c.flagHash) {
+      if (S.ctf.solved[id] === undefined) { S.ctf.solved[id] = S.ctf.hint[id] ? Math.max(5, c.pts - cost) : c.pts; save(); nav(); }
+      $('#res').innerHTML = `✅ <b>Poprawnie!</b> +${S.ctf.solved[id]} pkt`;
+    } else $('#res').textContent = '❌ To nie ta flaga. Szukaj dalej.';
+  };
+  $('#back').onclick = ctfHome;
 }
 $('#reset').onclick = () => { if (confirm('Na pewno usunąć wszystkie postępy?')) { localStorage.removeItem(KEY); location.reload(); } };
 $('.brand').onclick = home; home();
