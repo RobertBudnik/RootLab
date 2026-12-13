@@ -403,7 +403,9 @@ class Lab extends EventEmitter {
       this.arm(s.expiresAt);
       this.setPhase('running');
     } else {
-      await this.destroy();
+      // Tylko kopie labu: bazę może właśnie budować inny proces, a niedokończoną i tak przebuduje ensureBase.
+      for (const role of ALL) await this.remove(lab(role));
+      this.clearSession();
     }
   }
 
