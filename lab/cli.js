@@ -1,11 +1,12 @@
 'use strict';
-// Sterowanie labem z terminala: node lab/cli.js preflight|start|status|extend|destroy
+// Sterowanie labem z terminala: node lab/cli.js preflight|start|status|extend|soc|destroy
 const { Lab } = require('./orchestrator');
 const lab = new Lab();
 const stamp = () => new Date().toISOString().slice(11, 19);
 lab.on('log', (l) => console.log(stamp(), l));
 const cmd = process.argv[2] || 'status';
 (async () => {
+  if (cmd === 'soc') { await lab.recover(); console.log(JSON.stringify(await lab.enableSoc(), null, 2)); process.exit(0); }
   if (cmd === 'extend') { await lab.recover(); console.log(lab.extend()); return; }
   if (!['preflight', 'start', 'status', 'destroy'].includes(cmd)) throw new Error(`Nieznane polecenie: ${cmd}`);
   const out = await lab[cmd]();

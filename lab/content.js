@@ -9,6 +9,9 @@ const room = (id, title, level, minutes, sections) => {
   return { id, title, level, minutes, sections: list, tasks: list.flatMap((s) => s.tasks) };
 };
 
+// Pokój na serwerze SOC (trzecia maszyna, uruchamiana z pokoju).
+const soc = (r) => ({ ...r, machine: 'soc' });
+
 const PATHS = [
 {
   id: 'fundamenty', tier: 'zero', title: 'Fundamenty', icon: '🧱', desc: 'Linux, sieci i podglądanie ruchu. Zacznij tutaj, jeśli startujesz od zera.',
@@ -306,6 +309,57 @@ openssl s_client -connect &lt;adres&gt;:&lt;port&gt;</pre>`, [
         ['samo', 'Czy certyfikat jest samopodpisany? (tak/nie)', ['tak', 'yes'], 'Porównaj podmiot (subject) z wystawcą (issuer).'],
       ]],
     ]),
+  ],
+},
+{
+  id: 'obrona', tier: 'basic', title: 'Obrona', icon: '🛡️', desc: 'Logi i wykrywanie ataków na serwerze SOC.',
+  rooms: [
+    soc(room('logi-linux', 'Logi systemowe Linuksa', 2, 35, [
+      ['Gdzie są logi', `<p>Linux zapisuje zdarzenia w <b>logach</b>. Logowania i użycie sudo trafiają do <code>/var/log/auth.log</code>, a każda linia ma datę, nazwę maszyny, proces i komunikat. Analityk SOC czyta je, żeby odpowiedzieć na pytanie: co się stało i kiedy.</p><p>Na serwerze SOC czeka nagrany log z serwera, który został przejęty. Zaloguj się z maszyny atakującej:</p><pre>ssh analityk@{SOC}</pre><p>Hasło: <code>analityk</code>. Plik: <code>sprawy/auth.log</code>.</p><pre>head &lt;plik&gt;
+grep '&lt;tekst&gt;' &lt;plik&gt; | wc -l</pre>`, [
+        ['host', 'Jak nazywa się serwer, z którego pochodzi sprawy/auth.log?', 'web01', 'Nazwa maszyny stoi w każdej linii zaraz po dacie i godzinie.'],
+        ['nieudane', 'Ile w sumie jest nieudanych logowań (Failed password)?', '165', 'Policz linie z tym komunikatem.'],
+      ]],
+      ['Kto atakował', `<p>Jedna nieudana próba to pomyłka. Setki prób z jednego adresu to zgadywanie haseł. Żeby to zobaczyć, wytnij adresy z linii i policz, ile razy każdy się powtarza.</p><pre>grep -oE '&lt;wyrażenie&gt;' &lt;plik&gt; | sort | uniq -c | sort -n</pre>`, [
+        ['ip', 'Z którego adresu IP było najwięcej nieudanych logowań?', '203.0.113.45', 'Wytnij adres po słowie „from” z nieudanych prób, potem policz powtórzenia.'],
+        ['ile', 'Ile nieudanych prób przyszło z tego adresu?', '137', 'Ta sama lista z licznikami: liczba przy tym adresie.'],
+        ['drugi', 'Inny adres też próbował zgadywać hasło roota. Który?', '192.0.2.77', 'W tej samej liście szukaj adresu z kilkudziesięcioma próbami.'],
+      ]],
+      ['Co zrobił po wejściu', `<p>Najważniejsza linia to ta, w której atak się udał. Szukaj udanego logowania z adresu atakującego, a potem patrz, co działo się zaraz po nim.</p>`, [
+        ['konto', 'Na które konto atakujący w końcu się zalogował?', 'backup', 'Udane logowanie hasłem to „Accepted password”. Zawęź do adresu atakującego.'],
+        ['czas', 'O której godzinie to się stało? (GG:MM:SS)', '02:21:37', 'Godzina jest na początku tej samej linii.'],
+        ['nowe', 'Atakujący założył sobie nowe konto. Jak się nazywa?', 'serwis2', 'Szukaj wpisów procesu, który dodaje użytkowników, i polecenia uruchomionego przez sudo.'],
+      ]],
+    ])),
+    soc(room('logi-www', 'Logi serwera WWW', 2, 35, [
+      ['Format logu', `<p>Serwer WWW zapisuje każde żądanie w jednej linii: adres klienta, czas, żądanie, kod odpowiedzi, rozmiar i <b>User-Agent</b>, czyli przedstawienie się programu klienta. Nagrany log jest na serwerze SOC w <code>sprawy/access.log</code>.</p><pre>awk '{print $&lt;numer kolumny&gt;}' &lt;plik&gt;</pre><p>Kolumny dzieli spacja: pierwsza to adres klienta, dziewiąta to kod odpowiedzi.</p>`, [
+        ['linie', 'Ile żądań zapisano w sprawy/access.log?', '1056', 'Jedno żądanie to jedna linia.'],
+        ['ip', 'Który adres IP wysłał najwięcej żądań?', '198.51.100.23', 'Wytnij pierwszą kolumnę i policz powtórzenia.'],
+      ]],
+      ['Skanowanie katalogów', `<p>Skaner katalogów sprawdza setki adresów w kilkadziesiąt sekund. W logu widać to jako serię kodów <b>404</b> z jednego adresu, często z nazwą narzędzia w User-Agent.</p><pre>grep '&lt;tekst&gt;' &lt;plik&gt; | awk '{print $9}' | sort | uniq -c</pre>`, [
+        ['narzedzie', 'Jakim narzędziem skanowano katalogi? (nazwa bez wersji)', 'gobuster', 'Popatrz na ostatnie pole linii z tego adresu.'],
+        ['ile404', 'Ile odpowiedzi 404 dostał skaner?', '394', 'Zawęź do linii skanera i policz kody odpowiedzi.'],
+        ['plik', 'Jaki plik skaner znalazł (kod 200)? Podaj ścieżkę.', ['/backup.zip', 'backup.zip'], 'Linie skanera z kodem 200.'],
+      ]],
+      ['Próby wstrzyknięcia SQL', `<p>Po skanie przyszedł drugi program. W adresach żądań widać fragmenty zapytań SQL zakodowane procentowo (<code>%20</code> to spacja, <code>%27</code> to apostrof).</p>`, [
+        ['sqlmap', 'Jakiego narzędzia użyto do wstrzykiwania SQL? (nazwa bez wersji)', 'sqlmap', 'Ten sam adres, inny User-Agent.'],
+        ['strona', 'Którą stronę atakowano wstrzyknięciem? (ścieżka bez parametrów)', ['/produkt', 'produkt'], 'Popatrz, w którym adresie pojawia się UNION.'],
+      ]],
+    ])),
+    soc(room('logi-centralne', 'Centralne zbieranie logów', 2, 30, [
+      ['Jedno miejsce na logi', `<p>Włamywacz często kasuje logi na przejętej maszynie. Dlatego firmy wysyłają je na bieżąco na osobny serwer, do którego atakujący nie ma dostępu. W Linuksie robi to <b>rsyslog</b>. Cel w laboratorium wysyła swoje logi na serwer SOC.</p><pre>ls /etc/rsyslog.d/
+cat &lt;plik konfiguracji&gt;</pre>`, [
+        ['port', 'Na którym porcie serwer SOC przyjmuje logi?', '514', 'Szukaj słowa port w konfiguracji rsyslog na SOC.'],
+        ['katalog', 'W jakim katalogu SOC zapisuje logi z innych maszyn?', ['/var/log/zdalne', '/var/log/zdalne/'], 'Ścieżka jest w szablonie nazwy pliku w tej samej konfiguracji.'],
+        ['plik', 'Jak nazywa się plik z logami celu?', 'lima-pa-lab-target.log', 'Wypisz zawartość katalogu z poprzedniego pytania.'],
+      ]],
+      ['Twoje własne ślady', `<p>Teraz zobacz atak od drugiej strony. Każde Twoje działanie na celu zostawia ślad w logach SOC. Trzymaj otwarte dwie karty terminala: w jednej atakujesz z maszyny atakującej, w drugiej czytasz log na SOC.</p><pre>tail -f &lt;plik&gt;
+grep '&lt;tekst&gt;' &lt;plik&gt;</pre>`, [
+        ['intruz', 'Spróbuj zalogować się na cel przez SSH jako użytkownik intruz (hasło dowolne). Jakimi dwoma słowami sshd opisał to konto w logu na SOC?', 'Invalid user', 'Szukaj w logu celu na SOC słowa intruz.'],
+        ['sciezka', 'Otwórz na celu stronę http://{IP}:8000/szukam-sladu. Jaki kod odpowiedzi zapisał serwer w logu?', '404', 'Szukaj w logu celu na SOC nazwy tej ścieżki.'],
+        ['hydra', 'Puść hydrę na SSH konta anna (jak w pokoju o hydrze). Po ataku znajdź w logu SOC udane logowanie anny. Jaką metodą się zalogowała? (słowo po „Accepted”)', 'password', 'Szukaj „Accepted” razem z nazwą konta.'],
+      ]],
+    ])),
   ],
 },
 ];

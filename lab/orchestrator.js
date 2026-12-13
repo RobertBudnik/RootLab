@@ -10,6 +10,8 @@ const MESSAGES = require('./messages');
 
 const OWNER = 'pentest-academy';          // musi zgadzać się z param.paOwner w szablonach
 const ROLES = ['target', 'attacker'];
+const EXTRA = ['soc'];                     // budowane dopiero, gdy pokój ich potrzebuje
+const ALL = [...ROLES, ...EXTRA];
 const base = (role) => `pa-base-${role}`; // zbudowana raz, zostaje na dysku
 const lab = (role) => `pa-lab-${role}`;   // kopia robocza, kasowana po labie
 const HOUR = 60 * 60 * 1000;
@@ -26,6 +28,7 @@ const LIMA_SHA256 = '79d2b6c357cfd1c4a93ead440d7f545c5b5e159d1c2090c4a2b418cfa41
 // Serwery usuwają starsze wydania obrazów. Wtedy bierzemy aktualny, z sumą z oficjalnej listy.
 const FALLBACK_IMAGES = {
   target: { dir: 'https://cloud-images.ubuntu.com/releases/noble/release/', sums: 'SHA256SUMS', algo: 'sha256', file: 'ubuntu-24.04-server-cloudimg-arm64.img' },
+  soc: { dir: 'https://cloud-images.ubuntu.com/releases/noble/release/', sums: 'SHA256SUMS', algo: 'sha256', file: 'ubuntu-24.04-server-cloudimg-arm64.img' },
   attacker: { dir: 'https://cloud.debian.org/images/cloud/trixie/latest/', sums: 'SHA512SUMS', algo: 'sha512', file: 'debian-13-genericcloud-arm64.qcow2' },
 };
 
@@ -49,6 +52,7 @@ class Lab extends EventEmitter {
     this.cancelled = false;
     this.job = null;
     this.timer = null;
+    this.socJob = null;
   }
 
   // Systemowa Lima ma pierwszeństwo; inaczej ta pobrana przez aplikację.
@@ -246,7 +250,7 @@ class Lab extends EventEmitter {
   async removeAll() {
     await this.destroy();
     if (!this.limaBin()) return;
-    for (const role of ROLES) {
+    for (const role of ALL) {
       await this.remove(base(role));
       fs.rmSync(this.baseReadyFile(role), { force: true });
     }
@@ -303,6 +307,37 @@ class Lab extends EventEmitter {
     return session;
   }
 
+  // Serwer SOC: dokładany do działającego labu. Pierwszy raz buduje bazę (kilka minut).
+  enableSoc() {
+    if (this.phase !== 'running') return Promise.reject(new Error(this.m('noLab')));
+    if (this.readSession()?.socIp) return Promise.resolve(this.readSession());
+    if (!this.socJob) {
+      this.socBusy = true;
+      this.emit('change');
+      this.socJob = this.doSoc()
+        .catch((e) => { if (!this.cancelled) this.error = e.message; throw e; })
+        .finally(() => { this.socJob = null; this.socBusy = false; this.emit('change'); });
+    }
+    return this.socJob;
+  }
+
+  async doSoc() {
+    const t0 = Date.now();
+    await this.ensureBase('soc');
+    this.checkCancel();
+    const existing = await this.find(lab('soc'));
+    if (!existing) await this.limactl(['clone', base('soc'), lab('soc')]);
+    if (existing?.status !== 'Running') await this.limactl(['start', '--timeout=10m', lab('soc')]);
+    this.checkCancel();
+    const socIp = await this.labIp('soc');
+    // Cel wysyła wszystkie swoje logi do SOC (TCP 514): tak kursant widzi własne ślady.
+    await this.shell(lab('target'), `echo '*.* @@${socIp}:514' | sudo tee /etc/rsyslog.d/90-pa-soc.conf >/dev/null && sudo systemctl restart rsyslog`);
+    const s = { ...this.readSession(), socIp };
+    this.writeSession(s);
+    this.log(this.m('socReady', Math.round((Date.now() - t0) / 1000), socIp));
+    return s;
+  }
+
   async labIp(role) {
     const { stdout } = await this.shell(lab(role), "ip -4 -o addr show scope global | awk '{print $4}' | cut -d/ -f1 | grep '^192\\.168\\.104\\.'");
     return stdout.trim().split('\n')[0];
@@ -344,9 +379,10 @@ class Lab extends EventEmitter {
     this.cancelled = true;
     for (const c of this.children) c.kill('SIGINT');
     if (this.job) await this.job.catch(() => {});
+    if (this.socJob) await this.socJob.catch(() => {});
     this.setPhase('destroying');
     try {
-      for (const role of ROLES) {
+      for (const role of ALL) {
         await this.remove(lab(role));
         if (!this.baseReady(role)) await this.remove(base(role));
       }
@@ -363,7 +399,7 @@ class Lab extends EventEmitter {
     const s = this.readSession();
     const labs = (await this.list()).filter((i) => this.isOwned(i) && i.name.startsWith('pa-lab-'));
     if (!labs.length) { this.clearSession(); return; }
-    if (s && s.expiresAt > Date.now() && ROLES.every((r) => this.baseReady(r)) && labs.length === ROLES.length && labs.every((i) => i.status === 'Running')) {
+    if (s && s.expiresAt > Date.now() && ROLES.every((r) => this.baseReady(r)) && ROLES.every((r) => labs.some((i) => i.name === lab(r) && i.status === 'Running')) && labs.every((i) => i.status === 'Running')) {
       this.arm(s.expiresAt);
       this.setPhase('running');
     } else {

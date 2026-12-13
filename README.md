@@ -1,11 +1,11 @@
 # RootLab (macOS)
 Nauka pentestingu od zera na prawdziwych maszynach, lokalnie i bez subskrypcji. Tylko Maci z Apple Silicon.
 
-5 ścieżek, 19 pokoi, 55 zadań: Linux, sieci, analiza ruchu, Nmap, FTP, SMB, Metasploit, aplikacje webowe,
-hasła i eskalacja uprawnień. Konta lokalne, XP, rangi, seria dni i ranking na tym komputerze.
+28 pokoi i 106 zadań: Linux (procesy, skrypty bash), sieci (DNS, TCP i UDP), HTTP, TLS, analiza ruchu, Nmap, FTP, SMB,
+Metasploit, aplikacje webowe, hasła, eskalacja uprawnień oraz obrona: logi systemowe, logi WWW i centralne zbieranie logów. Konta lokalne, XP, rangi, seria dni i ranking na tym komputerze.
 
 Mapa drogi z czterema ścieżkami kariery (Podstawy, Junior Pentester, Obrona / SOC, Web i forensics), podzielonymi na moduły;
-pokoje zapowiedziane są oznaczone „wkrótce”. Terminal z kartami, schowkiem, szukaniem i zmianą czcionki. Statystyki w profilu
+pokoje zapowiedziane są oznaczone „wkrótce”. Kto zna podstawy, może je pominąć testem (7 z 8 dobrych odpowiedzi). Terminal z kartami, schowkiem, szukaniem i zmianą czcionki. Statystyki w profilu
 (czas aktywnej pracy, wykres XP, historia). Rozmiar tekstu i wysoki kontrast w Ustawieniach.
 
 Interfejs po polsku i angielsku (treść pokoi na razie tylko po polsku). Wcześniej aplikacja nazywała się Pentest Academy;
@@ -24,7 +24,8 @@ Ze źródeł (Node.js 22.12 lub nowszy): `npm install && npm start`. Instalator:
 ## Laboratorium
 
 Aplikacja sama pobiera [Limę](https://lima-vm.io) i stawia dwie maszyny: atakującą (Debian ARM64 + narzędzia Kali)
-i cel „poligon” (Ubuntu ARM64 z celowo podatnymi usługami).
+i cel „poligon” (Ubuntu ARM64 z celowo podatnymi usługami). Pokoje obrony dokładają trzecią maszynę, serwer SOC
+(Ubuntu, ok. 4 GB), budowaną przy pierwszym wejściu do takiego pokoju. Cel wysyła na nią swoje logi, więc kursant widzi własne ataki.
 
 - Pierwsze uruchomienie buduje maszyny bazowe w tle (potrzebny internet i ok. 20 GB wolnego miejsca). Potem lab działa bez internetu.
 - Lab to kopie baz. „Zakończ i usuń” kasuje kopie, bazy zostają. Po zmianie szablonów bazy budują się od nowa.
@@ -34,11 +35,11 @@ i cel „poligon” (Ubuntu ARM64 z celowo podatnymi usługami).
   Uczeń ma na maszynie atakującej `sudo`, więc ten firewall chroni przed pomyłką, nie przed celowym obejściem.
 - Strony celu otworzysz w zwykłej przeglądarce: firma `http://127.0.0.1:8000`, DVWA `http://127.0.0.1:8080` (tunel SSH tylko na `127.0.0.1`; gdy port jest zajęty, aplikacja pokaże inny). Są celowo dziurawe, więc na czas labu dostęp do nich ma każdy program na tym Macu; z sieci lokalnej są niedostępne.
 
-Bez interfejsu: `node lab/cli.js preflight|start|status|extend|destroy`.
+Bez interfejsu: `node lab/cli.js preflight|start|status|extend|soc|destroy`.
 
 ## Dla autora treści
 
-- Zadania: `lab/content.js`. Cel: `lab/scenarios/poligon/`.
+- Zadania: `lab/content.js`, mapa ścieżek: `lab/map.js`. Cel i serwer SOC: `lab/scenarios/poligon/`.
 - `node test/verify-rooms.js` przy działającym labie sprawdza, że każde zadanie da się rozwiązać.
 - Poprzednia wersja z symulacjami: tag `symulacje-v1`.
 

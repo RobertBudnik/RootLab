@@ -141,7 +141,7 @@ window.LabPane = (() => {
     const l = L(), running = st.phase === 'running';
     const busy = st.phase === 'building' || st.phase === 'starting' || st.phase === 'destroying';
     $('#labstatus').textContent = running ? '' : l[st.phase] || '';
-    $('#labip').innerHTML = running ? `<code>${esc(st.session.targetIp)}</code>` : '';
+    $('#labip').innerHTML = running ? `<code>${esc(st.session.targetIp)}</code>${st.session.socIp ? ` <span class="mut small">SOC</span> <code>${esc(st.session.socIp)}</code>` : ''}` : '';
     $('#labstart').textContent = l.start;
     $('#labextend').textContent = l.extend;
     $('#labkill').textContent = l.kill;

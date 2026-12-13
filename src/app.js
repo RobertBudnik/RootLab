@@ -5,7 +5,7 @@ const $$ = (s) => document.querySelectorAll(s);
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 let profile = null, paths = [], unlockShare = 0.8, currentPath = null, settings = { lang: 'pl', theme: 'system', sessionHours: 2 }, version = '';
-let view = 'learn', roomId = null, ip = null, filter = null, registering = true, tier = 'basic';
+let view = 'learn', roomId = null, ip = null, socIp = null, socBusy = false, filter = null, registering = true, tier = 'basic';
 let openSections = new Set();
 window.T = () => I18N[settings.lang] || I18N.pl;
 const t = () => window.T();
@@ -187,9 +187,19 @@ function question(q, n, fill) {
   </div>`;
 }
 
+// Pokoje SOC potrzebują trzeciej maszyny: przycisk, a przy pierwszym razie informacja o budowie.
+function socNote(r) {
+  if (r.machine !== 'soc') return '';
+  const x = t();
+  if (!ip) return `<div class="panel socnote"><p>${x.socNeedLab}</p></div>`;
+  if (socIp) return `<div class="panel socnote"><p>${x.socOn} <code>${esc(socIp)}</code></p></div>`;
+  if (socBusy) return `<div class="panel socnote"><p>⏳ ${x.socBuilding}</p></div>`;
+  return `<div class="panel socnote"><p>${x.socIntro}</p><button class="btn" id="socstart">${x.socStart}</button></div>`;
+}
+
 function roomPane() {
   const x = t(), r = rooms().find((y) => y.id === roomId), p = pathOf(roomId);
-  const fill = (s) => s.replaceAll('{IP}', ip || x.targetPlaceholder);
+  const fill = (s) => s.replaceAll('{IP}', ip || x.targetPlaceholder).replaceAll('{SOC}', socIp || x.socPlaceholder);
   // Zachowaj wpisany tekst i komunikaty przy przerysowaniu.
   const typed = {}, errors = {};
   $$('#roompane [data-task]').forEach((c) => {
@@ -204,13 +214,14 @@ function roomPane() {
     <span class="chip accent">${x.tiers[p.tier]}</span>`;
 
   let n = 0;
-  $('#roompane').innerHTML = note() + r.sections.map((s, i) => {
+  $('#roompane').innerHTML = note() + socNote(r) + r.sections.map((s, i) => {
     const all = done(s.tasks) === s.tasks.length, open = openSections.has(i);
     const body = s.tasks.map((q) => question(q, ++n, fill)).join('');
     return `<section class="acc ${open ? 'open' : ''}"><button class="acchead" data-section="${i}" aria-expanded="${open}">
       <b>${x.task} ${i + 1} · ${esc(s.title)}</b><span class="${all ? 'accent' : 'mut'} small">${all ? `${x.taskDone} ` : `${done(s.tasks)}/${s.tasks.length} `}${open ? '⌃' : '⌄'}</span></button>
       <div class="accbody" ${open ? '' : 'hidden'}><div class="theory">${fill(s.text)}</div>${body}</div></section>`;
   }).join('') + (done(r.tasks) === r.tasks.length ? finished(r) : '');
+  if ($('#socstart')) $('#socstart').onclick = () => { socBusy = true; roomPane(); lab.soc().then(() => LabPane.refresh()); };
   $('#roompane').scrollTop = scroll;
 
   $('#back').onclick = showLearn;
@@ -426,7 +437,11 @@ LabPane.onState((st) => {
   $('#labbadge').hidden = st.phase === 'idle' || (st.preparing && st.phase !== 'building');
   $('#labbadge').textContent = st.phase === 'running' ? t().labRunning : t().labPreparing;
   const next = st.phase === 'running' ? st.session.targetIp : null;
-  if (next !== ip) { ip = next; if (view === 'room' && profile) roomPane(); }
+  const nextSoc = st.phase === 'running' ? st.session.socIp || null : null;
+  if (next !== ip || nextSoc !== socIp || !!st.socBusy !== socBusy) {
+    ip = next; socIp = nextSoc; socBusy = !!st.socBusy;
+    if (view === 'room' && profile) roomPane();
+  }
 });
 
 lab.user().then((data) => {

@@ -6,8 +6,10 @@ const { Lab } = require('../lab/orchestrator');
 
 const lab = new Lab();
 const IP = lab.readSession().targetIp;
+const SOC = lab.readSession().socIp;
 const W = '/usr/share/wordlists/dirb/common.txt';
 const U = `http://${IP}:8000`;
+const soc = (cmd) => `ssh_soc ${JSON.stringify(cmd).replace(/\$/g, '\\$')}`;
 const as = (user, cmd) => `ssh_as ${user} ${JSON.stringify(cmd).replace(/\$/g, '\\$')}`;
 const SOLVE = {
   'linux.kto': as('kursant', 'whoami'),
@@ -95,8 +97,29 @@ const SOLVE = {
   'tls.cn': `echo | openssl s_client -connect ${IP}:8443 2>/dev/null | openssl x509 -noout -subject`,
   'tls.ou': `echo | openssl s_client -connect ${IP}:8443 2>/dev/null | openssl x509 -noout -subject`,
   'tls.samo': `c=$(echo | openssl s_client -connect ${IP}:8443 2>/dev/null); s=$(echo "$c" | openssl x509 -noout -subject | cut -d= -f2-); i=$(echo "$c" | openssl x509 -noout -issuer | cut -d= -f2-); [ "$s" = "$i" ] && echo tak`,
+  'logi-linux.host': soc('head -1 sprawy/auth.log'),
+  'logi-linux.nieudane': soc("grep 'Failed password' sprawy/auth.log | wc -l"),
+  'logi-linux.ip': soc("grep 'Failed password' sprawy/auth.log | grep -oE 'from [0-9.]+' | sort | uniq -c | sort -n | tail -1"),
+  'logi-linux.ile': soc("grep 'Failed password' sprawy/auth.log | grep -c 203.0.113.45"),
+  'logi-linux.drugi': soc("grep 'Failed password for root' sprawy/auth.log | grep -oE 'from [0-9.]+' | sort | uniq -c"),
+  'logi-linux.konto': soc("grep 'Accepted password' sprawy/auth.log | grep 203.0.113.45"),
+  'logi-linux.czas': soc("grep 'Accepted password' sprawy/auth.log | grep 203.0.113.45"),
+  'logi-linux.nowe': soc('grep useradd sprawy/auth.log'),
+  'logi-www.linie': soc('wc -l < sprawy/access.log'),
+  'logi-www.ip': soc("awk '{print $1}' sprawy/access.log | sort | uniq -c | sort -n | tail -1"),
+  'logi-www.narzedzie': soc('grep 198.51.100.23 sprawy/access.log | head -1'),
+  'logi-www.ile404': soc("grep gobuster sprawy/access.log | awk '{print $9}' | sort | uniq -c"),
+  'logi-www.plik': soc("grep gobuster sprawy/access.log | grep '\" 200 '"),
+  'logi-www.sqlmap': soc('grep -m1 UNION sprawy/access.log'),
+  'logi-www.strona': soc('grep -m1 UNION sprawy/access.log'),
+  'logi-centralne.port': soc('grep -h port /etc/rsyslog.d/*.conf'),
+  'logi-centralne.katalog': soc('grep -h dynaFile -A0 /etc/rsyslog.d/*.conf; grep -h string= /etc/rsyslog.d/*.conf'),
+  'logi-centralne.plik': soc('ls /var/log/zdalne/'),
+  'logi-centralne.intruz': `${as('intruz', 'true')}; sleep 3; ${soc('grep intruz /var/log/zdalne/*target*.log')}`,
+  'logi-centralne.sciezka': `curl -s -o /dev/null ${U}/szukam-sladu; sleep 3; ${soc('grep szukam-sladu /var/log/zdalne/*target*.log')}`,
+  'logi-centralne.hydra': `${as('anna', 'true')}; sleep 3; ${soc("grep 'Accepted' /var/log/zdalne/*target*.log | grep anna")}`,
 };
-const PASS = { kursant: 'kursant', anna: 'sunshine', stazysta: 'Stazysta2026' };
+const PASS = { intruz: 'zle-haslo', kursant: 'kursant', anna: 'sunshine', stazysta: 'Stazysta2026' };
 const prelude = `
 export PATH="$PATH:/usr/sbin"
 cd "$(mktemp -d)"
@@ -104,6 +127,10 @@ ssh_as() {
   printf '#!/bin/sh\\necho "$PA_PASS"\\n' > ask; chmod +x ask
   case $1 in ${Object.entries(PASS).map(([u, p]) => `${u}) P='${p}';;`).join(' ')} esac
   PA_PASS=$P SSH_ASKPASS=$PWD/ask SSH_ASKPASS_REQUIRE=force ssh -q -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null $1@${IP} "$2" </dev/null
+}
+ssh_soc() {
+  printf '#!/bin/sh\necho analityk\n' > asks; chmod +x asks
+  SSH_ASKPASS=$PWD/asks SSH_ASKPASS_REQUIRE=force ssh -q -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null analityk@${SOC} "$1" </dev/null
 }
 dvwa_login() {
   rm -f /tmp/j; t=$(curl -s -c /tmp/j http://${IP}/login.php | grep -oP "user_token. value=.\\K[0-9a-f]+")

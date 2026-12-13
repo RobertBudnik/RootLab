@@ -27,6 +27,7 @@ contextBridge.exposeInMainWorld('lab', {
   preflight: () => ipcRenderer.invoke('lab:preflight'),
   state: () => ipcRenderer.invoke('lab:state'),
   start: () => ipcRenderer.invoke('lab:start'),
+  soc: () => ipcRenderer.invoke('lab:soc'),
   extend: () => ipcRenderer.invoke('lab:extend'),
   destroy: () => ipcRenderer.invoke('lab:destroy'),
   onLog: on('lab:log'),

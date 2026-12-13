@@ -1,0 +1,31 @@
+#!/bin/bash
+# Przygotowanie serwera SOC: centralny rsyslog + nagrane logi do analizy. Uruchamiane raz, w izolowanej VM.
+set -eux -o pipefail
+export DEBIAN_FRONTEND=noninteractive
+apt-get update
+apt-get install -y rsyslog jq python3 nftables
+id analityk >/dev/null 2>&1 || useradd -m -s /bin/bash -G adm analityk
+echo 'analityk:analityk' | chpasswd
+echo 'PasswordAuthentication yes' > /etc/ssh/sshd_config.d/00-pa.conf
+systemctl restart ssh
+
+# Centralne logi: każda maszyna laboratorium do osobnego pliku w /var/log/zdalne.
+install -d -o syslog -g adm -m 2750 /var/log/zdalne
+cat > /etc/rsyslog.d/10-pa-zdalne.conf <<'CONF'
+module(load="imudp")
+input(type="imudp" port="514" ruleset="zdalne")
+module(load="imtcp")
+input(type="imtcp" port="514" ruleset="zdalne")
+template(name="PlikZdalny" type="string" string="/var/log/zdalne/%HOSTNAME%.log")
+ruleset(name="zdalne") {
+  action(type="omfile" dynaFile="PlikZdalny" fileCreateMode="0640" fileGroup="adm" dirCreateMode="02750")
+}
+CONF
+systemctl restart rsyslog
+
+# Nagrane logi do pokoi (zawsze takie same).
+install -d -o analityk -g analityk /home/analityk/sprawy
+python3 /opt/pa-soc-logs.py /home/analityk/sprawy
+chown -R analityk:analityk /home/analityk/sprawy
+echo 'Sprawy do analizy są w katalogu sprawy/. Logi z innych maszyn: /var/log/zdalne/' > /home/analityk/czytaj.txt
+chown analityk:analityk /home/analityk/czytaj.txt

@@ -41,7 +41,7 @@ module.exports = function registerLab() {
   });
   app.on('will-quit', closeSites);
 
-  const state = () => ({ phase: lab.phase, preparing: lab.preparing, error: lab.error, session: lab.readSession(), log: logLines, sites: siteUrls() });
+  const state = () => ({ phase: lab.phase, preparing: lab.preparing, socBusy: !!lab.socBusy, error: lab.error, session: lab.readSession(), log: logLines, sites: siteUrls() });
 
   // Konta: błędy walidacji wracają jako tekst, żeby pokazać je w formularzu.
   const account = () => ({ profile: store.profile(), paths: store.content(settings.data.lang), unlockShare: UNLOCK_SHARE, settings: settings.data, version: app.getVersion() });
@@ -98,6 +98,11 @@ module.exports = function registerLab() {
   ipcMain.handle('lab:start', async () => {
     logLines = [];
     try { await lab.start(); } catch (e) { send('lab:log', e.message); }
+    return state();
+  });
+  ipcMain.handle('lab:soc', async () => {
+    try { await lab.enableSoc(); } catch (e) { send('lab:log', e.message); }
+    send('lab:change');
     return state();
   });
   ipcMain.handle('lab:extend', () => { try { lab.extend(); } catch (e) { lab.error = e.message; } return state(); });

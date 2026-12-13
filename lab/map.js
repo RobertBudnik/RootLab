@@ -36,7 +36,7 @@ const MAP = [
     desc: { pl: 'Druga strona: logi, wykrywanie ataków i reagowanie na incydenty.', en: 'The other side: logs, detecting attacks and responding to incidents.' },
     skills: { pl: ['Czytanie logów systemu i serwera WWW', 'Wykrywanie skanowania i zgadywania haseł', 'Analiza ruchu sieciowego', 'Reagowanie na incydent'], en: ['Reading system and web server logs', 'Detecting scans and password guessing', 'Network traffic analysis', 'Incident response'] },
     modules: [
-      [{ pl: 'Logi', en: 'Logs' }, [soon('logi-linux', 'Logi systemowe Linuksa', 'Linux system logs'), soon('logi-www', 'Logi serwera WWW', 'Web server logs'), soon('logi-centralne', 'Centralne zbieranie logów', 'Central log collection')]],
+      [{ pl: 'Logi', en: 'Logs' }, ['logi-linux', 'logi-www', 'logi-centralne']],
       [{ pl: 'Wykrywanie', en: 'Detection' }, [soon('wykryj-skan', 'Wykrywanie skanowania', 'Detecting scans'), soon('wykryj-hasla', 'Wykrywanie zgadywania haseł', 'Detecting password guessing'), soon('reguly', 'Reguły wykrywania', 'Detection rules')]],
       [{ pl: 'Ruch sieciowy', en: 'Network traffic' }, ['ruch', soon('pcap', 'Analiza nagrań ruchu', 'Analysing traffic captures'), soon('dns-ruch', 'Podejrzany ruch DNS', 'Suspicious DNS traffic')]],
       [{ pl: 'Reagowanie', en: 'Response' }, [soon('incydent', 'Reagowanie na incydent', 'Incident response'), soon('raport-incydent', 'Raport z incydentu', 'The incident report')]],
