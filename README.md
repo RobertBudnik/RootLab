@@ -4,6 +4,10 @@ Nauka pentestingu od zera na prawdziwych maszynach, lokalnie i bez subskrypcji. 
 5 ścieżek, 19 pokoi, 55 zadań: Linux, sieci, analiza ruchu, Nmap, FTP, SMB, Metasploit, aplikacje webowe,
 hasła i eskalacja uprawnień. Konta lokalne, XP, rangi, seria dni i ranking na tym komputerze.
 
+Mapa drogi z czterema ścieżkami kariery (Podstawy, Junior Pentester, Obrona / SOC, Web i forensics), podzielonymi na moduły;
+pokoje zapowiedziane są oznaczone „wkrótce”. Terminal z kartami, schowkiem, szukaniem i zmianą czcionki. Statystyki w profilu
+(czas aktywnej pracy, wykres XP, historia). Rozmiar tekstu i wysoki kontrast w Ustawieniach.
+
 Interfejs po polsku i angielsku (treść pokoi na razie tylko po polsku). Wcześniej aplikacja nazywała się Pentest Academy;
 konta i maszyny z tamtej wersji działają dalej.
 
