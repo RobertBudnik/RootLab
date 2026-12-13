@@ -140,6 +140,14 @@ class Store {
     this.save();
   }
 
+  // Zdany test z Podstaw: ścieżka liczy się jako zaliczona przy blokadach.
+  skip(pathId) {
+    const u = this.user;
+    if (!u) return;
+    u.skipped = [...new Set([...(u.skipped || []), pathId])];
+    this.save();
+  }
+
   onboarded() { if (this.user) { this.user.onboarded = true; this.save(); } }
 
   profile() {
@@ -149,7 +157,7 @@ class Store {
     const next = RANKS.findIndex((min) => min > xp);
     return {
       name: u.name, xp, streak: streak(u), week: week(u), tier: u.tier || 'zero',
-      rank: rankOf(xp), rankXp: RANKS[rankOf(xp)], onboarded: !!u.onboarded, stats: stats(u),
+      rank: rankOf(xp), rankXp: RANKS[rankOf(xp)], onboarded: !!u.onboarded, stats: stats(u), skipped: u.skipped || [],
       next: next > 0 ? { xp: RANKS[next], rank: next } : null,
       solved: Object.keys(u.solved).filter((id) => TASKS.has(id)), hints: Object.keys(u.hints),
       last: Object.entries(u.solved).filter(([id]) => TASKS.has(id)).sort((a, b) => b[1].at - a[1].at)[0]?.[0] || null,

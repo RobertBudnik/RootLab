@@ -22,7 +22,7 @@ const bar = (n, all) => `<div class="bar"><i data-w="${pct(n, all)}"></i></div>`
 // Ścieżka zablokowana, dopóki nie ma określonej części zadań ze ścieżki wymaganej.
 const locked = (p) => {
   const req = p.requires && paths.find((y) => y.id === p.requires);
-  if (!req) return null;
+  if (!req || profile.skipped?.includes(req.id)) return null;
   const tasks = req.rooms.flatMap((r) => r.tasks);
   return done(tasks) / Math.max(1, tasks.length) < unlockShare ? req : null;
 };
@@ -134,7 +134,7 @@ function showPath(id) {
       ${p.career ? `<span class="career">${x.career}: <b>${x.careers[p.career]}</b></span>` : ''}
       <h1>${esc(p.title)}</h1><p class="mut">${esc(p.desc)}</p>
       <span class="small mut">${x.done(pct(n, tasks.length))}</span>${bar(n, tasks.length)}
-      ${lock ? `<p class="warn">🔒 ${esc(x.lockedBy(Math.round(unlockShare * 100), lock.title))}</p>` : ''}</div>
+      ${lock ? `<p class="warn">🔒 ${esc(x.lockedBy(Math.round(unlockShare * 100), lock.title))}</p><p>${esc(x.testOffer)} <button class="btn" id="placement">${x.testStart}</button></p>` : ''}</div>
       <div class="skills"><h3>${x.skillsTitle}</h3><ul>${p.skills.map((k) => `<li>${esc(k)}</li>`).join('')}</ul></div></div>
     ${p.modules.map((m, mi) => {
       const real = m.rooms.filter((r) => !r.soon), mt = real.flatMap((r) => r.tasks), md = done(mt);
@@ -151,6 +151,30 @@ function showPath(id) {
       }).join('')}</div></section>`;
     }).join('')}`);
   $('#back').onclick = showLearn;
+  if ($('#placement')) $('#placement').onclick = () => showPlacement(p.id);
+}
+
+// Test z Podstaw: 8 pytań zamkniętych, wynik sprawdza proces główny.
+async function showPlacement(backTo) {
+  const x = t(), qs = await lab.placement();
+  page('placement', `<button class="link" id="back">← ${x.roadmap}</button>
+    <div class="panel"><h1>${x.testTitle}</h1><p class="mut">${x.testIntro}</p>
+    <form id="ptest">${qs.map((q, n) => `<fieldset class="pq"><legend><b>${n + 1}. ${esc(q.text)}</b></legend>
+      ${q.options.map((o) => `<label><input type="radio" name="q${q.i}" value="${esc(o)}" required> ${esc(o)}</label>`).join('')}</fieldset>`).join('')}
+      <button class="btn big">${x.check}</button></form><div id="presult"></div></div>`);
+  $('#back').onclick = showLearn;
+  $('#ptest').onsubmit = async (e) => {
+    e.preventDefault();
+    const answers = Object.fromEntries(qs.map((q) => [q.i, new FormData(e.target).get(`q${q.i}`)]));
+    const res = await lab.placementSubmit(answers);
+    apply(res);
+    $('#presult').innerHTML = res.passed
+      ? `<p class="good">${esc(x.testPassed(res.score, res.total))}</p><button class="btn" id="pgo">${x.continue}</button>`
+      : `<p class="err">${esc(x.testFailed(res.score, res.total, res.pass))}</p><button class="ghost" id="pagain">${x.testAgain}</button>`;
+    $('#ptest').hidden = true;
+    if ($('#pgo')) $('#pgo').onclick = () => showPath(backTo);
+    if ($('#pagain')) $('#pagain').onclick = () => showPlacement(backTo);
+  };
 }
 
 function question(q, n, fill) {

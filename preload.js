@@ -13,6 +13,8 @@ contextBridge.exposeInMainWorld('lab', {
   changePassword: (oldPass, newPass) => ipcRenderer.invoke('user:password', oldPass, newPass),
   deleteAccount: (pass) => ipcRenderer.invoke('user:delete', pass),
   onboarded: () => ipcRenderer.invoke('user:onboarded'),
+  placement: () => ipcRenderer.invoke('placement:get'),
+  placementSubmit: (answers) => ipcRenderer.invoke('placement:submit', answers),
   importProfile: () => ipcRenderer.invoke('user:import'),
   setSettings: (patch) => ipcRenderer.invoke('settings:set', patch),
   checkUpdate: () => ipcRenderer.invoke('app:update'),

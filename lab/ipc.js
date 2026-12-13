@@ -8,6 +8,7 @@ const { Lab } = require('./orchestrator');
 const { Store } = require('./store');
 const { Settings } = require('./settings');
 const { UNLOCK_SHARE } = require('./map');
+const placement = require('./placement');
 
 const RELEASES = 'https://api.github.com/repos/RobertBudnik/try_hack_me_for_beginners/releases/latest';
 const newer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
@@ -55,6 +56,12 @@ module.exports = function registerLab() {
   ipcMain.on('user:activity', () => { if (lab.phase === 'running') store.activity(); });
   ipcMain.handle('user:password', (_e, oldPass, newPass) => attempt(() => store.changePassword(oldPass, newPass)));
   ipcMain.handle('user:delete', (_e, pass) => attempt(() => store.deleteAccount(pass)));
+  ipcMain.handle('placement:get', () => placement.questions(settings.data.lang));
+  ipcMain.handle('placement:submit', (_e, answers) => {
+    const result = placement.grade(answers, settings.data.lang);
+    if (result.passed) store.skip('podstawy');
+    return { ...result, ...account() };
+  });
   ipcMain.handle('user:onboarded', () => attempt(() => store.onboarded()));
   ipcMain.handle('user:import', async () => {
     const { canceled, filePaths } = await dialog.showOpenDialog({ filters: [{ name: 'JSON', extensions: ['json'] }], properties: ['openFile'] });
