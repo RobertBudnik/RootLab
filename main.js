@@ -1,17 +1,20 @@
 const { app, BrowserWindow, shell } = require('electron');
 const path = require('path');
+const registerLab = require('./lab/ipc');
 function create() {
   const win = new BrowserWindow({
     width: 1280, height: 820, minWidth: 980, minHeight: 640,
     titleBarStyle: 'hiddenInset', backgroundColor: '#0b0f14',
-    webPreferences: { contextIsolation: true, sandbox: true }
+    webPreferences: { contextIsolation: true, sandbox: true, preload: path.join(__dirname, 'preload.js') }
   });
+  win.webContents.on('will-navigate', (e) => e.preventDefault());
   win.loadFile(path.join(__dirname, 'src', 'index.html'));
   win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
 }
 app.whenReady().then(() => {
   if (process.platform === 'darwin' && app.dock) app.dock.setIcon(path.join(__dirname, 'build', 'icon.png'));
   create();
+  registerLab();
 });
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
 app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) create(); });
