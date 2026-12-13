@@ -20,6 +20,11 @@ const pct = (n, all) => (all ? Math.round((n / all) * 100) : 0);
 const bar = (n, all) => `<div class="bar"><i data-w="${pct(n, all)}"></i></div>`;
 // Szerokość paska ustawiana z JS.
 // Ścieżka zablokowana, dopóki nie ma określonej części zadań ze ścieżki wymaganej.
+// Kolor i ikona każdej ścieżki: łatwiej się odnaleźć na mapie i w pokoju.
+const LOOK = { podstawy: ['#a3ea2a', '🧱'], pentester: ['#ff6b6b', '⚔️'], soc: ['#4cc9f0', '🛡️'], forensics: ['#b794f6', '🔍'] };
+const look = (p) => LOOK[p?.id] || ['#a3ea2a', '📘'];
+const pc = (p) => `style="--pc:${look(p)[0]}"`;
+
 const locked = (p) => {
   const req = p.requires && paths.find((y) => y.id === p.requires);
   if (!req || profile.skipped?.includes(req.id)) return null;
@@ -98,13 +103,24 @@ function nextRoom() {
 function pathNode(p, here) {
   const x = t(), tasks = p.rooms.flatMap((r) => r.tasks), n = done(tasks), lock = locked(p);
   const soon = p.modules.flatMap((m) => m.rooms).filter((r) => r.soon).length;
-  return `<button class="pathcard node ${lock ? 'locked' : ''} ${here ? 'here' : ''}" data-path="${p.id}">
-    <span class="top"><span class="chip accent">${x.tiers[p.tier]}</span>${here ? `<span class="chip hereflag">📍 ${x.youAreHere}</span>` : ''}<span class="sp"></span>
+  return `<button class="pathcard node ${lock ? 'locked' : ''} ${here ? 'here' : ''}" data-path="${p.id}" ${pc(p)}>
+    <span class="top"><span class="picon">${look(p)[1]}</span><span class="chip tint">${x.tiers[p.tier]}</span>${here ? `<span class="chip hereflag">📍 ${x.youAreHere}</span>` : ''}<span class="sp"></span>
       <span class="mut small">${x.rooms(p.rooms.length)}${soon ? ` · ${x.soonCount(soon)}` : ''}</span></span>
     ${p.career ? `<span class="career">${x.career}: <b>${x.careers[p.career]}</b></span>` : ''}
     <b class="ptitle">${esc(p.title)}</b><span class="mut">${esc(p.desc)}</span><span class="sp"></span>
-    ${lock ? `<span class="small mut">🔒 ${esc(x.lockedBy(Math.round(unlockShare * 100), lock.title))}</span>`
+    ${lock ? `<span class="lockline"><span class="chip">🔒 ${esc(x.lockShort(lock.title))}</span><span class="small mut">${x.lockOrTest}</span></span>`
       : `<span class="small ${n === tasks.length ? 'accent' : 'mut'}">${n === tasks.length ? x.pathDone : n ? x.pathActive : x.pathNew} · ${pct(n, tasks.length)}%</span>`}${bar(n, tasks.length)}</button>`;
+}
+
+// Cztery kafelki pod „następnym krokiem”: ranga, XP do kolejnej, seria, ukończone pokoje.
+function quickStats() {
+  const x = t(), all = rooms(), fin = all.filter((r) => done(r.tasks) === r.tasks.length).length;
+  const toNext = profile.next ? profile.next.xp - profile.xp : 0;
+  return `<div class="qstats">
+    <div><span class="qi">🎖️</span><span><b>${esc(x.ranks[profile.rank])}</b><span class="mut small">${profile.next ? x.toRank(toNext, x.ranks[profile.next.rank]) : x.maxRank}</span></span></div>
+    <div><span class="qi">⭐</span><span><b class="xptext">${profile.xp} XP</b><span class="mut small">${x.xpTotal}</span></span></div>
+    <div><span class="qi">🔥</span><span><b class="seriatext">${x.days(profile.streak)}</b><span class="mut small">${x.streakLabel}</span></span></div>
+    <div><span class="qi">🏁</span><span><b>${fin}/${all.length}</b><span class="mut small">${x.roomsDone}</span></span></div></div>`;
 }
 
 function showLearn() {
@@ -113,10 +129,14 @@ function showLearn() {
   const here = next && (paths.filter((p) => !locked(p) && p.rooms.some((r) => r.id === next.id)).find((p) => p.tier === profile.tier) || paths.find((p) => !locked(p) && p.rooms.some((r) => r.id === next.id)));
   const [root, ...branches] = paths;
   page('learn', `
-    ${next ? `<div class="panel resume"><div><div class="accent small strong">${done(next.tasks) ? x.resume : x.startRoom}</div>
-      <h2>${esc(next.title)}</h2>${bar(done(next.tasks), next.tasks.length)}</div>
-      <button class="btn big" data-room="${next.id}">${done(next.tasks) ? x.continue : x.go}</button></div>`
-      : `<div class="panel">${x.allDone}</div>`}
+    ${next ? (() => {
+      const np = pathOf(next.id), d = done(next.tasks);
+      return `<div class="panel resume hero" ${pc(np)}><span class="bigicon">${look(np)[1]}</span><div>
+        <div class="tinttext small strong">${d ? x.resume : x.startRoom} · ${esc(np.title)}</div>
+        <h2>${esc(next.title)}</h2><span class="mut small">${x.roomMeta(next.minutes, d, next.tasks.length)}</span>${bar(d, next.tasks.length)}</div>
+        <button class="btn big" data-room="${next.id}">${d ? x.continue : x.go} →</button></div>`;
+    })() : `<div class="panel">${x.allDone}</div>`}
+    ${quickStats()}
     <div class="listhead"><h1>${x.roadmap}</h1></div><p class="mut">${x.roadmapSub}</p>
     ${note()}
     <div class="roadmap"><div class="rm-root">${pathNode(root, here === root)}</div>
@@ -129,8 +149,9 @@ function showPath(id) {
   currentPath = p;
   const tasks = p.rooms.flatMap((r) => r.tasks), n = done(tasks);
   let num = 0;
+  const upNext = lock ? null : p.rooms.find((r) => done(r.tasks) < r.tasks.length);
   page('path', `<button class="link" id="back">← ${x.roadmap}</button>
-    <div class="pathhero panel"><div class="grow">
+    <div class="pathhero panel" ${pc(p)}><span class="bigicon">${look(p)[1]}</span><div class="grow">
       ${p.career ? `<span class="career">${x.career}: <b>${x.careers[p.career]}</b></span>` : ''}
       <h1>${esc(p.title)}</h1><p class="mut">${esc(p.desc)}</p>
       <span class="small mut">${x.done(pct(n, tasks.length))}</span>${bar(n, tasks.length)}
@@ -144,9 +165,10 @@ function showPath(id) {
         num++;
         if (r.soon) return `<div class="roomrow soon"><span class="num">${num}</span><span class="grow"><b>${esc(r.title)}</b><span class="mut small">${x.soonTag}</span></span></div>`;
         const ok = done(r.tasks) === r.tasks.length;
-        return `<button class="roomrow" data-room="${r.id}" ${lock ? 'disabled' : ''}>
+        const nx = upNext && r.id === upNext.id;
+        return `<button class="roomrow ${nx ? 'upnext' : ''}" data-room="${r.id}" ${lock ? 'disabled' : ''} ${pc(p)}>
           <span class="num ${ok ? 'ok' : ''}">${ok ? '✓' : num}</span>
-          <span class="grow"><b>${esc(r.title)}</b><span class="mut small">${x.roomMeta(r.minutes, done(r.tasks), r.tasks.length)}</span></span>
+          <span class="grow"><b>${esc(r.title)}${nx ? ` <span class="chip hereflag">${x.upNext}</span>` : ''}${r.machine === 'soc' ? ' <span class="chip">🛡️ SOC</span>' : ''}</b><span class="mut small">${x.roomMeta(r.minutes, done(r.tasks), r.tasks.length)}</span></span>
           <span class="progress">${bar(done(r.tasks), r.tasks.length)}</span></button>`;
       }).join('')}</div></section>`;
     }).join('')}`);
@@ -211,7 +233,7 @@ function roomPane() {
   $('#roomhead').innerHTML = `<div class="grow"><div class="crumbs"><button class="link" id="back">${x.paths}</button> › <button class="link" id="backpath">${esc(p.title)}</button></div>
       <h2>${esc(r.title)}</h2></div>
     <div class="progress"><span class="mut small">${x.done(pct(done(r.tasks), r.tasks.length))}</span>${bar(done(r.tasks), r.tasks.length)}</div>
-    <span class="chip accent">${x.tiers[p.tier]}</span>`;
+    <span class="chip tint" ${pc(p)}>${look(p)[1]} ${esc(p.title)}</span>`;
 
   let n = 0;
   $('#roompane').innerHTML = note() + socNote(r) + r.sections.map((s, i) => {
@@ -241,8 +263,19 @@ function roomPane() {
     form.onsubmit = async (e) => {
       e.preventDefault();
       const res = await lab.answer(id, form.querySelector('input').value);
-      if (!res.ok) { card.querySelector('.err').textContent = t().wrong; return; }
+      if (!res.ok) {
+        card.querySelector('.err').textContent = t().wrong;
+        card.classList.remove('shake'); void card.offsetWidth; card.classList.add('shake');
+        return;
+      }
+      const gained = res.profile.xp - profile.xp;
       apply(res); roomPane(); shell();
+      const box = $(`#roompane [data-task="${id}"]`);
+      if (box && gained > 0) {
+        box.classList.add('pop');
+        const f = document.createElement('span'); f.className = 'xpfloat'; f.textContent = `+${gained} XP`; box.appendChild(f);
+        setTimeout(() => f.remove(), 1600);
+      }
     };
     const hb = card.querySelector('.hintbtn');
     if (hb) hb.onclick = async () => { apply(await lab.hint(id)); roomPane(); paint(); };

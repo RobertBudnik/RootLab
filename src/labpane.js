@@ -158,10 +158,12 @@ window.LabPane = (() => {
     $('#labrepair').textContent = l.repair;
     $('#labrebuild').textContent = l.repairFull;
     $('#labrepairnote').textContent = l.repairNote;
-    $('#labreq').hidden = !(st.phase === 'idle' && pre && !(pre.ok && pre.built));
+    $('#labreq').hidden = !(st.phase === 'idle' && pre && !st.error);
     if (pre) {
-      $('#labreq').innerHTML = `<b>${esc(l.requirements)}</b>` + pre.checks.map((c) => `<div>${c.ok ? '✅' : '❌'} ${esc(c.label)}</div>`).join('') +
-        (pre.built ? '' : `<div class="mut small">${esc(l.firstRun)}</div>`);
+      // Wymagania tylko, gdy czegoś brakuje. Inaczej trzy kroki, od których zaczyna się praca.
+      $('#labreq').innerHTML = !pre.ok
+        ? `<b>${esc(l.requirements)}</b>` + pre.checks.map((c) => `<div>${c.ok ? '✅' : '❌'} ${esc(c.label)}</div>`).join('')
+        : `<ol class="steps">${l.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>` + (pre.built ? '' : `<div class="mut small">⏳ ${esc(l.firstRun)}</div>`);
       $('#labstart').disabled = !pre.ok;
     }
     $('#termfind').placeholder = l.find;
@@ -171,7 +173,7 @@ window.LabPane = (() => {
     $('#termtabs').hidden = !running;
     if (!running) { $('#termsearch').hidden = true; if (tabs.length) closeAll(); }
     const lead = st.preparing ? `${l.background}\n\n` : '';
-    $('#lablog').textContent = lead + (st.log.length ? st.log.join('\n') : l.hint);
+    $('#lablog').textContent = lead + (st.log.length ? st.log.join('\n') : (pre?.ok && st.phase === 'idle' ? '' : l.hint));
     $('#lablog').scrollTop = 1e9;
     clock();
     if (running && visible && !tabs.length) makeTab(); else renderTabs();

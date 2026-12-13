@@ -133,3 +133,34 @@ html[data-contrast=on] .panel,html[data-contrast=on] .card,html[data-contrast=on
 .roomrow:disabled:hover{border-color:var(--line)}.roomrow:disabled{cursor:default}
 .pq{border:0;border-bottom:1px solid var(--line);padding:12px 0;margin:0;display:flex;flex-direction:column;gap:6px}.pq legend{padding:0;margin-bottom:6px}.pq label{display:flex;gap:8px;align-items:center;cursor:pointer}
 #ptest .btn{margin-top:16px}
+
+/* wygląd 1.3: kolory ścieżek, następny krok, animacje */
+.chip.tint{color:var(--pc,var(--acc-text));background:color-mix(in srgb,var(--pc,var(--acc)) 16%,transparent)}
+.tinttext{color:var(--pc,var(--acc-text))}
+.picon{width:34px;height:34px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:18px;background:color-mix(in srgb,var(--pc) 20%,transparent);flex:none}
+.pathcard.node{border-top:4px solid var(--pc);transition:transform .15s,border-color .15s,box-shadow .15s}
+.pathcard.node:hover{transform:translateY(-3px);border-color:var(--pc);box-shadow:0 10px 24px -12px var(--pc)}
+.pathcard.node .bar i,.pathhero .bar i,.roomrow .bar i,.hero .bar i{background:var(--pc,var(--acc))}
+.pathcard.here{border-color:var(--pc);box-shadow:0 0 0 1px var(--pc)}
+.chip.hereflag{color:#10210a;background:var(--pc,var(--acc))}
+.lockline{display:flex;flex-direction:column;gap:4px;align-items:flex-start}
+.pathcard.locked{opacity:.8}.pathcard.locked .ptitle{color:var(--mut)}
+.hero{background:linear-gradient(120deg,color-mix(in srgb,var(--pc) 18%,var(--panel)) 0%,var(--panel) 60%);border-color:color-mix(in srgb,var(--pc) 40%,var(--line))}
+.bigicon{width:64px;height:64px;flex:none;border-radius:16px;display:flex;align-items:center;justify-content:center;font-size:32px;background:color-mix(in srgb,var(--pc) 22%,transparent)}
+.qstats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:14px}
+.qstats>div{display:flex;gap:12px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 16px}
+.qstats>div>span:last-child{display:flex;flex-direction:column}.qstats b{font-size:17px}.qi{font-size:24px}
+.pathhero{background:linear-gradient(120deg,color-mix(in srgb,var(--pc) 16%,var(--panel)) 0%,var(--panel) 55%);border-color:color-mix(in srgb,var(--pc) 35%,var(--line))}
+.roomrow{transition:transform .12s,border-color .12s}.roomrow:not(:disabled):hover{transform:translateX(3px);border-color:var(--pc,var(--acc))}
+.roomrow.upnext{border-color:var(--pc);background:color-mix(in srgb,var(--pc) 7%,var(--panel))}
+.num.ok{background:var(--pc,var(--acc))}
+.steps{margin:0;padding-left:22px;line-height:1.9}.steps li::marker{color:var(--acc-text);font-weight:800}
+.q{position:relative}
+.q.pop{animation:pop .5s ease}
+@keyframes pop{0%{transform:scale(1)}40%{transform:scale(1.02);box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 45%,transparent);border-radius:8px}100%{transform:scale(1)}}
+.xpfloat{position:absolute;right:8px;top:-6px;color:var(--xp);font-weight:800;font-size:18px;pointer-events:none;animation:floatup 1.6s ease forwards}
+@keyframes floatup{0%{opacity:0;transform:translateY(8px)}20%{opacity:1}100%{opacity:0;transform:translateY(-36px)}}
+.q.shake{animation:shake .35s}
+@keyframes shake{20%,60%{transform:translateX(-5px)}40%,80%{transform:translateX(5px)}}
+@media (prefers-reduced-motion: reduce){.q.pop,.q.shake,.xpfloat,.pathcard.node,.roomrow{animation:none;transition:none}}
+@media (max-width:1100px){.qstats{grid-template-columns:repeat(2,1fr)}}

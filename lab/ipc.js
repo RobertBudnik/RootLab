@@ -171,6 +171,6 @@ module.exports = function registerLab() {
   // Po starcie: posprzątaj po awarii, a na nowym komputerze buduj maszyny w tle.
   lab.recover()
     .then(() => lab.preflight())
-    .then((pre) => { if (pre.ok && !(pre.built && pre.limactl) && lab.phase === 'idle') lab.prepare().catch(() => send('lab:change')); })
+    .then((pre) => { if (!process.env.ROOTLAB_NO_PREPARE && pre.ok && !(pre.built && pre.limactl) && lab.phase === 'idle') lab.prepare().catch(() => send('lab:change')); })
     .catch((e) => { lab.error = e.message; send('lab:change'); });
 };
