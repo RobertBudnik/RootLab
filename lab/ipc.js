@@ -26,6 +26,7 @@ module.exports = function registerLab() {
 
   ipcMain.handle('lab:scenario', () => publicScenario);
   ipcMain.handle('lab:state', state);
+  ipcMain.handle('lab:preflight', () => lab.preflight());
   ipcMain.handle('lab:start', async () => {
     logLines = [];
     try { await lab.start(); } catch (e) { send('lab:log', e.message); }
