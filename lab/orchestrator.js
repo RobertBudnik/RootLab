@@ -202,6 +202,7 @@ class Lab extends EventEmitter {
     }
     this.checkCancel();
     const targetIp = await this.verify();
+    await this.shell(lab('attacker'), 'touch ~/.hushlogin'); // bez angielskiego banera w terminalu
     const prev = this.readSession();
     const session = prev?.expiresAt > Date.now() ? { ...prev, targetIp } : { startedAt: Date.now(), expiresAt: Date.now() + this.sessionMs, targetIp };
     this.writeSession(session);
@@ -292,7 +293,7 @@ class Lab extends EventEmitter {
   // Polecenie dla terminala SSH do maszyny atakującej.
   terminalCommand() {
     // cd w gościu: katalog domowy w Limie to np. /home/student.guest, nie /home/student.
-    return { file: this.limaBin(), args: ['shell', '--workdir', '/', lab('attacker'), 'bash', '-c', 'cd && touch .hushlogin && exec bash -l'] };
+    return { file: this.limaBin(), args: ['shell', '--workdir', '/', lab('attacker'), 'bash', '-c', 'cd && exec bash -l'] };
   }
 }
 
