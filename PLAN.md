@@ -22,7 +22,7 @@ Aplikacja sama stawia maszyny wirtualne: atakująca (Kali-like) + jeden cel, daj
 - **Licznik 2 godziny** z możliwością przedłużenia; po upływie czasu automatyczne sprzątanie.
 - **Windows jako cel: pomijamy** (licencje, brak legalnego automatycznego źródła obrazów ARM). Windows/AD zostaje symulowane.
 - Teksty: polski z angielskimi terminami.
-- Na razie tylko macOS (Windows później).
+- Tylko Maci z Apple Silicon (decyzja użytkownika, 2026-12-13): bez Maców Intel i bez wersji na Windows.
 
 ## Mapa scenariuszy (Kali/Debian atakuje cel Ubuntu)
 | Etap | Cel (Ubuntu ARM64) | Uczy |
@@ -47,7 +47,7 @@ Sieci/Linux/krypto/hashowanie zostają też jako lekcje i symulacje.
 2. Silnik scenariuszy i zadania/flagi w aplikacji, licznik.
 3. Okno lab (terminal SSH, opcjonalnie VNC).
 4. Migracja istniejących modułów na scenariusze.
-5. Później: Windows, Maci Intel, podpisany instalator.
+5. Później: podpisany i notaryzowany instalator .dmg.
 
 ## Do sprawdzenia w prototypie na żywym Macu
 - czy cloud-init i Docker działają w obrazach ARM64 w Limie (vz),
