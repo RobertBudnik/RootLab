@@ -9,8 +9,8 @@
     "postinstall": "chmod +x node_modules/node-pty/prebuilds/darwin-*/spawn-helper"
   },
   "devDependencies": {
-    "electron": "^33.0.0",
-    "electron-builder": "^25.0.0"
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
   },
   "build": {
     "appId": "pl.pentestacademy.app",
@@ -45,7 +45,12 @@
     "node-pty": "^1.1.0"
   },
   "allowScripts": {
-    "electron@33.4.11": true,
-    "node-pty@1.1.0": true
+    "node-pty@1.1.0": true,
+    "electron-winstaller@5.4.0": false
+  },
+  "overrides": {
+    "tar": "^8.1.8",
+    "minimatch@^9": "^11.0.13",
+    "minimatch@^10": "^11.0.13"
   }
 }
