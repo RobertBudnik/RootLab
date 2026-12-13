@@ -1,11 +1,15 @@
 'use strict';
 // Most między orkiestratorem a oknem: IPC, terminal (node-pty), zadania, sprzątanie przy wyjściu.
-const { app, ipcMain, dialog, powerMonitor, shell, BrowserWindow } = require('electron');
+const { app, ipcMain, dialog, powerMonitor, shell, nativeTheme, BrowserWindow } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const pty = require('node-pty');
 const { Lab } = require('./orchestrator');
 const { Store } = require('./store');
+const { Settings } = require('./settings');
+
+const RELEASES = 'https://api.github.com/repos/RobertBudnik/try_hack_me_for_beginners/releases/latest';
+const newer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
 const { openSites, closeSites, siteUrls } = require('./browser');
 
 const unpacked = (p) => p.replace('app.asar', 'app.asar.unpacked'); // limactl nie czyta z asar
@@ -13,6 +17,13 @@ const unpacked = (p) => p.replace('app.asar', 'app.asar.unpacked'); // limactl n
 module.exports = function registerLab() {
   const lab = new Lab({ scenarioDir: unpacked(path.join(__dirname, 'scenarios', 'poligon')) });
   const store = new Store(lab.dataDir);
+  const settings = new Settings(lab.dataDir, app.getLocale());
+  const applySettings = () => {
+    lab.lang = settings.data.lang;
+    lab.sessionMs = settings.data.sessionHours * 60 * 60 * 1000;
+    nativeTheme.themeSource = settings.data.theme;
+  };
+  applySettings();
   let term = null;
   let logLines = [];
 
@@ -26,10 +37,10 @@ module.exports = function registerLab() {
   });
   app.on('will-quit', closeSites);
 
-  const state = () => ({ phase: lab.phase, error: lab.error, session: lab.readSession(), log: logLines, sites: siteUrls() });
+  const state = () => ({ phase: lab.phase, preparing: lab.preparing, error: lab.error, session: lab.readSession(), log: logLines, sites: siteUrls() });
 
   // Konta: błędy walidacji wracają jako tekst, żeby pokazać je w formularzu.
-  const account = () => ({ profile: store.profile(), paths: store.content() });
+  const account = () => ({ profile: store.profile(), paths: store.content(), settings: settings.data, version: app.getVersion() });
   const attempt = (fn) => { try { fn(); return account(); } catch (e) { return { error: e.message }; } };
   ipcMain.handle('user:get', account);
   ipcMain.handle('user:register', (_e, name, pass, tier) => attempt(() => store.register(name, pass, tier)));
@@ -38,6 +49,24 @@ module.exports = function registerLab() {
   ipcMain.handle('user:hint', (_e, id) => attempt(() => store.hint(id)));
   ipcMain.handle('user:answer', (_e, id, text) => ({ ...store.answer(id, text), ...account() }));
   ipcMain.handle('user:leaderboard', () => store.leaderboard());
+  ipcMain.handle('user:password', (_e, oldPass, newPass) => attempt(() => store.changePassword(oldPass, newPass)));
+  ipcMain.handle('user:delete', (_e, pass) => attempt(() => store.deleteAccount(pass)));
+  ipcMain.handle('user:onboarded', () => attempt(() => store.onboarded()));
+  ipcMain.handle('user:import', async () => {
+    const { canceled, filePaths } = await dialog.showOpenDialog({ filters: [{ name: 'JSON', extensions: ['json'] }], properties: ['openFile'] });
+    if (canceled) return account();
+    return attempt(() => store.importData(JSON.parse(fs.readFileSync(filePaths[0], 'utf8'))));
+  });
+  ipcMain.handle('settings:set', (_e, patch) => { settings.set(patch); applySettings(); return account(); });
+  ipcMain.handle('app:update', async () => {
+    try {
+      const res = await fetch(RELEASES, { headers: { Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(5000) });
+      if (!res.ok) return null;
+      const { tag_name: tag, html_url: url } = await res.json();
+      return newer(String(tag).replace(/^v/, ''), app.getVersion()) ? { version: String(tag).replace(/^v/, ''), url } : null;
+    } catch { return null; } // brak internetu: bez komunikatu
+  });
+  ipcMain.handle('app:open', (_e, url) => { if (/^https:\/\/github\.com\/RobertBudnik\//.test(url)) shell.openExternal(url); });
   ipcMain.handle('user:export', async () => {
     const data = store.exportData();
     if (!data) return false;
@@ -61,6 +90,19 @@ module.exports = function registerLab() {
     return state();
   });
   ipcMain.handle('lab:extend', () => { lab.extend(); return state(); });
+  ipcMain.handle('lab:repair', async (_e, full) => {
+    logLines = [];
+    try { await lab.repair(!!full); } catch (e) { lab.error = e.message; send('lab:log', e.message); }
+    send('lab:change');
+    return state();
+  });
+  ipcMain.handle('lab:disk', () => lab.diskUsage().catch(() => null));
+  ipcMain.handle('lab:removeAll', async () => {
+    closeTerm();
+    try { await lab.removeAll(); } catch (e) { lab.error = e.message; }
+    send('lab:change');
+    return state();
+  });
   ipcMain.handle('lab:destroy', async () => {
     closeTerm();
     try { await lab.destroy(); } catch (e) { lab.error = e.message; }
@@ -101,5 +143,9 @@ module.exports = function registerLab() {
       .catch((err) => dialog.showErrorBox('Sprzątanie nie powiodło się', err.message));
   });
 
-  lab.recover().catch((e) => { lab.error = e.message; send('lab:change'); });
+  // Po starcie: posprzątaj po awarii, a na nowym komputerze buduj maszyny w tle.
+  lab.recover()
+    .then(() => lab.preflight())
+    .then((pre) => { if (pre.ok && !(pre.built && pre.limactl) && lab.phase === 'idle') lab.prepare().catch(() => send('lab:change')); })
+    .catch((e) => { lab.error = e.message; send('lab:change'); });
 };

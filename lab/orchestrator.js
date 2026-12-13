@@ -6,6 +6,7 @@ const { EventEmitter } = require('events');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const MESSAGES = require('./messages');
 
 const OWNER = 'pentest-academy';          // musi zgadzać się z param.paOwner w szablonach
 const ROLES = ['target', 'attacker'];
@@ -36,6 +37,8 @@ function findBin(name, extra = []) {
 class Lab extends EventEmitter {
   constructor({ scenarioDir, dataDir, sessionMs = SESSION_MS } = {}) {
     super();
+    this.lang = 'pl';
+    this.preparing = false;
     this.scenarioDir = scenarioDir || path.join(__dirname, 'scenarios', 'poligon');
     this.dataDir = dataDir || path.join(os.homedir(), 'Library', 'Application Support', 'pentest-academy-lab');
     this.sessionFile = path.join(this.dataDir, 'session.json');
@@ -54,6 +57,7 @@ class Lab extends EventEmitter {
   }
 
   log(line) { this.emit('log', line); }
+  m(key, ...args) { const v = (MESSAGES[this.lang] || MESSAGES.pl)[key]; return typeof v === 'function' ? v(...args) : v; }
   setPhase(p) { this.phase = p; this.emit('change'); }
 
   run(cmd, args, { quiet = false, allowFail = false } = {}) {
@@ -78,7 +82,7 @@ class Lab extends EventEmitter {
 
   limactl(args, opts) {
     const bin = this.limaBin();
-    if (!bin) return Promise.reject(new Error('Brak Limy (limactl).'));
+    if (!bin) return Promise.reject(new Error(this.m('noLima')));
     return this.run(bin, ['--tty=false', ...args], opts);
   }
 
@@ -94,28 +98,28 @@ class Lab extends EventEmitter {
     const macos = parseFloat(stdout);
     const built = ROLES.every((r) => this.baseReady(r));
     const checks = [
-      { ok: os.arch() === 'arm64', label: 'Mac z Apple Silicon (M1 lub nowszy)' },
-      { ok: macos >= MIN_MACOS, label: `macOS ${MIN_MACOS} lub nowszy (masz ${stdout.trim()})` },
-      { ok: ramGb >= MIN_RAM_GB, label: `Co najmniej ${MIN_RAM_GB} GB RAM (masz ${ramGb} GB)` },
-      { ok: built || freeGb >= MIN_FREE_GB, label: `${MIN_FREE_GB} GB wolnego miejsca na pierwsze uruchomienie (masz ${freeGb.toFixed(0)} GB)` },
+      { ok: os.arch() === 'arm64', label: this.m('reqArch') },
+      { ok: macos >= MIN_MACOS, label: this.m('reqMacos', MIN_MACOS, stdout.trim()) },
+      { ok: ramGb >= MIN_RAM_GB, label: this.m('reqRam', MIN_RAM_GB, ramGb) },
+      { ok: built || freeGb >= MIN_FREE_GB, label: this.m('reqDisk', MIN_FREE_GB, freeGb.toFixed(0)) },
     ];
     return { ok: checks.every((c) => c.ok), checks, built, limactl: this.limaBin(), ramGb, freeGb };
   }
 
   async installLima() {
-    this.log(`Pobieram Limę ${LIMA_VERSION} (ok. 53 MB)...`);
+    this.log(this.m('limaGet', LIMA_VERSION));
     const res = await fetch(LIMA_URL).catch(() => null);
-    if (!res?.ok) throw new Error('Nie udało się pobrać Limy. Sprawdź połączenie z internetem i spróbuj ponownie.');
+    if (!res?.ok) throw new Error(this.m('limaFail'));
     const buf = Buffer.from(await res.arrayBuffer());
     if (crypto.createHash('sha256').update(buf).digest('hex') !== LIMA_SHA256) {
-      throw new Error('Pobrany plik Limy ma złą sumę SHA-256. Nie instaluję go.');
+      throw new Error(this.m('limaSum'));
     }
     const dir = path.join(this.dataDir, 'lima');
     const archive = path.join(this.dataDir, 'lima.tar.gz');
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(archive, buf);
     try { await this.run('/usr/bin/tar', ['-xzf', archive, '-C', dir]); } finally { fs.rmSync(archive, { force: true }); }
-    this.log('Lima zainstalowana.');
+    this.log(this.m('limaDone'));
   }
 
   async list() {
@@ -130,7 +134,7 @@ class Lab extends EventEmitter {
 
   async find(name) {
     const inst = (await this.list()).find((i) => i.name === name);
-    if (inst && !this.isOwned(inst)) throw new Error(`Instancja "${name}" istnieje, ale nie utworzyła jej ta aplikacja. Nie ruszam jej.`);
+    if (inst && !this.isOwned(inst)) throw new Error(this.m('foreign', name));
     return inst || null;
   }
 
@@ -139,7 +143,7 @@ class Lab extends EventEmitter {
     await this.limactl(['delete', '--force', name]);
   }
 
-  checkCancel() { if (this.cancelled) throw new Error('Przerwano.'); }
+  checkCancel() { if (this.cancelled) throw new Error(this.m('cancelled')); }
 
   readSession() {
     try { return JSON.parse(fs.readFileSync(this.sessionFile, 'utf8')); } catch { return null; }
@@ -165,8 +169,8 @@ class Lab extends EventEmitter {
     const f = FALLBACK_IMAGES[role];
     const res = await fetch(f.dir + f.sums);
     const sum = res.ok && (await res.text()).split('\n').map((l) => l.trim().split(/\s+\*?/)).find(([, name]) => name === f.file)?.[0];
-    if (!sum) throw new Error(`Nie ma już obrazu "${role}" i nie udało się znaleźć nowszego na ${f.dir}`);
-    this.log(`Przypięty obraz "${role}" zniknął z serwera. Używam aktualnego z ${f.dir}`);
+    if (!sum) throw new Error(this.m('noImage', role, f.dir));
+    this.log(this.m('imageMoved', role, f.dir));
     fs.mkdirSync(this.dataDir, { recursive: true });
     const patched = path.join(this.dataDir, `${role}.yaml`);
     const absolute = text.replace(/^( {2}file: )(\S+)$/gm, (_m, key, file) => key + JSON.stringify(path.join(this.scenarioDir, file)));
@@ -196,21 +200,70 @@ class Lab extends EventEmitter {
     await this.remove(lab(role)); // kopia ze starej bazy
     if (inst) await this.remove(name); // niedokończona albo nieaktualna - od zera
     this.checkCancel();
-    this.log(`Buduję maszynę bazową "${role}" (tylko przy pierwszym uruchomieniu)...`);
+    this.log(this.m('building', role));
     const t0 = Date.now();
     await this.limactl(['start', `--name=${name}`, '--timeout=45m', await this.template(role)]);
     const check = await this.shell(name, 'test -f /var/lib/pa-provisioned', { allowFail: true });
     if (check.code !== 0) {
       const out = await this.shell(name, 'sudo tail -n 40 /var/log/cloud-init-output.log', { allowFail: true });
-      throw new Error(`Provisioning "${role}" nie powiódł się. Koniec logu cloud-init:\n${out.stdout}`);
+      throw new Error(this.m('provisioning', role, out.stdout));
     }
     await this.limactl(['stop', name]);
     fs.mkdirSync(this.dataDir, { recursive: true });
     fs.writeFileSync(this.baseReadyFile(role), this.fingerprint(role));
-    this.log(`Baza "${role}" gotowa w ${Math.round((Date.now() - t0) / 1000)} s.`);
+    this.log(this.m('baseReady', role, Math.round((Date.now() - t0) / 1000)));
+  }
+
+  // Buduje maszyny bazowe w tle, bez uruchamiania labu.
+  prepare() {
+    if (this.job) return this.job;
+    this.cancelled = false;
+    this.error = null;
+    this.preparing = true;
+    this.job = this.doPrepare()
+      .catch((e) => { if (!this.cancelled) this.error = e.message; throw e; })
+      .finally(() => { this.job = null; this.preparing = false; if (this.phase === 'building') this.setPhase('idle'); });
+    return this.job;
+  }
+
+  async doPrepare() {
+    const pre = await this.preflight();
+    if (!pre.ok || (pre.built && pre.limactl)) return;
+    this.setPhase('building');
+    if (!pre.limactl) await this.installLima();
+    for (const role of ROLES) await this.ensureBase(role);
+    this.log(this.m('prepared'));
+  }
+
+  // Sprząta i startuje od nowa; pełna naprawa przebudowuje też maszyny bazowe.
+  async repair(full) {
+    if (full && !(await fetch(LIMA_URL, { method: 'HEAD' }).catch(() => null))) throw new Error(this.m('offline'));
+    if (full) await this.removeAll(); else await this.destroy();
+    return this.start();
+  }
+
+  // Usuwa wszystkie maszyny tej aplikacji (kopie i bazy). Cudzych nie rusza.
+  async removeAll() {
+    await this.destroy();
+    if (!this.limaBin()) return;
+    for (const role of ROLES) {
+      await this.remove(base(role));
+      fs.rmSync(this.baseReadyFile(role), { force: true });
+    }
+    this.emit('change');
+  }
+
+  // Miejsce zajęte przez maszyny aplikacji i pobraną przez nią Limę, w GB.
+  async diskUsage() {
+    const dirs = this.limaBin() ? (await this.list()).filter((i) => this.isOwned(i)).map((i) => i.dir) : [];
+    dirs.push(path.join(this.dataDir, 'lima'));
+    let kb = 0;
+    for (const dir of dirs.filter((d) => fs.existsSync(d))) kb += parseInt((await this.run('/usr/bin/du', ['-sk', dir], { quiet: true })).stdout, 10) || 0;
+    return kb / 1024 / 1024;
   }
 
   start() {
+    if (this.preparing) return this.job.catch(() => {}).then(() => this.start());
     if (!this.job) {
       this.cancelled = false;
       this.error = null;
@@ -224,7 +277,7 @@ class Lab extends EventEmitter {
   async doStart() {
     const pre = await this.preflight();
     const missing = pre.checks.filter((c) => !c.ok);
-    if (missing.length) throw new Error(`Ten komputer nie spełnia wymagań: ${missing.map((c) => c.label).join('; ')}.`);
+    if (missing.length) throw new Error(this.m('requirements', missing.map((c) => c.label).join('; ')));
     if (!pre.limactl) { this.setPhase('building'); await this.installLima(); }
     const t0 = Date.now();
     this.setPhase('building');
@@ -246,7 +299,7 @@ class Lab extends EventEmitter {
     this.writeSession(session);
     this.arm(session.expiresAt);
     this.setPhase('running');
-    this.log(`Lab gotowy w ${Math.round((Date.now() - t0) / 1000)} s. Cel: ${targetIp}`);
+    this.log(this.m('ready', Math.round((Date.now() - t0) / 1000), targetIp));
     return session;
   }
 
@@ -264,13 +317,13 @@ class Lab extends EventEmitter {
       if (r.code === 0) return ip;
       await new Promise((res) => setTimeout(res, 2000));
     }
-    throw new Error(`Cel ${ip} nie odpowiada z maszyny atakującej.`);
+    throw new Error(this.m('silent', ip));
   }
 
   arm(expiresAt) {
     clearTimeout(this.timer);
     this.timer = setTimeout(() => {
-      this.log('Czas laboratorium minął - sprzątam.');
+      this.log(this.m('expired'));
       this.destroy().catch((e) => this.log(e.message));
     }, Math.max(0, expiresAt - Date.now()));
     this.timer.unref?.();
@@ -278,7 +331,7 @@ class Lab extends EventEmitter {
 
   extend() {
     const s = this.readSession();
-    if (!s || this.phase !== 'running') throw new Error('Brak aktywnego laboratorium.');
+    if (!s || this.phase !== 'running') throw new Error(this.m('noLab'));
     s.expiresAt += EXTEND_MS;
     this.writeSession(s);
     this.arm(s.expiresAt);

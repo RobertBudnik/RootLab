@@ -2,6 +2,7 @@
 window.LabPane = (() => {
   const $ = (s) => document.querySelector(s);
   const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const L = () => window.T().lab;
   let st = { phase: 'idle', log: [] }, pre, term, fit, connected = false, visible = false, listener = () => {};
 
   function makeTerm() {
@@ -33,27 +34,36 @@ window.LabPane = (() => {
   }
 
   function render() {
-    const labels = { idle: 'Lab wyłączony', building: 'Przygotowuję maszyny (tylko za pierwszym razem, kilka-kilkanaście minut)...', starting: 'Uruchamiam lab...', running: 'Lab działa', destroying: 'Usuwam maszyny robocze...' };
-    const running = st.phase === 'running';
-    $('#labstatus').textContent = running ? '' : labels[st.phase];
-    $('#labip').innerHTML = running ? `Cel: <code>${esc(st.session.targetIp)}</code>` : '';
+    const l = L(), running = st.phase === 'running';
+    const busy = st.phase === 'building' || st.phase === 'starting' || st.phase === 'destroying';
+    $('#labstatus').textContent = running ? '' : l[st.phase] || '';
+    $('#labip').innerHTML = running ? `<code>${esc(st.session.targetIp)}</code>` : '';
+    $('#labstart').textContent = l.start;
+    $('#labextend').textContent = l.extend;
+    $('#labkill').textContent = l.kill;
     $('#labstart').hidden = st.phase !== 'idle';
     $('#labtools').hidden = !running;
     document.querySelectorAll('#labtools [data-port]').forEach((b) => {
       const url = st.sites?.[b.dataset.port];
-      b.textContent = `${b.dataset.name}${url ? ` · ${new URL(url).host}` : ''} ↗`;
+      b.textContent = `${l[b.dataset.name]}${url ? ` · ${new URL(url).host}` : ''} ↗`;
     });
-    $('#labkill').hidden = !(running || st.phase === 'building' || st.phase === 'starting' || (st.phase === 'idle' && st.error));
-    $('#laberr').hidden = !st.error; $('#laberr').textContent = st.error || '';
+    $('#labkill').hidden = !(running || (busy && !st.preparing && st.phase !== 'destroying'));
+    $('#laberr').hidden = !st.error || busy;
+    $('#labproblem').textContent = l.problem;
+    $('#laberrtext').textContent = st.error || '';
+    $('#labrepair').textContent = l.repair;
+    $('#labrebuild').textContent = l.repairFull;
+    $('#labrepairnote').textContent = l.repairNote;
     $('#labreq').hidden = !(st.phase === 'idle' && pre && !(pre.ok && pre.built));
     if (pre) {
-      $('#labreq').innerHTML = '<b>Wymagania</b>' + pre.checks.map((c) => `<div>${c.ok ? '✅' : '❌'} ${esc(c.label)}</div>`).join('') +
-        (pre.built ? '' : '<div class="mut small">Pierwsze uruchomienie pobiera kilka GB i przygotowuje maszyny. Niczego nie konfigurujesz.</div>');
+      $('#labreq').innerHTML = `<b>${esc(l.requirements)}</b>` + pre.checks.map((c) => `<div>${c.ok ? '✅' : '❌'} ${esc(c.label)}</div>`).join('') +
+        (pre.built ? '' : `<div class="mut small">${esc(l.firstRun)}</div>`);
       $('#labstart').disabled = !pre.ok;
     }
     $('#lablog').hidden = running;
     $('#xterm').hidden = !running;
-    $('#lablog').textContent = st.log.length ? st.log.join('\n') : 'Kliknij „Uruchom lab”. Dostaniesz terminal maszyny atakującej (Kali) i adres celu.';
+    const lead = st.preparing ? `${l.background}\n\n` : '';
+    $('#lablog').textContent = lead + (st.log.length ? st.log.join('\n') : l.hint);
     $('#lablog').scrollTop = 1e9;
     clock();
     if (running && !connected && visible) connect();
@@ -67,10 +77,13 @@ window.LabPane = (() => {
     render();
   }
 
-  $('#labstart').onclick = async () => { const p = lab.start(); setTimeout(refresh, 150); st = await p; render(); };
+  const act = async (fn) => { const p = fn(); setTimeout(refresh, 150); st = await p; render(); };
+  $('#labstart').onclick = () => act(() => lab.start());
+  $('#labrepair').onclick = () => act(() => lab.repair(false));
+  $('#labrebuild').onclick = () => act(() => lab.repair(true));
   $('#labextend').onclick = async () => { st = await lab.extend(); render(); };
   $('#labkill').onclick = async () => {
-    if (!confirm('Zakończyć lab i usunąć maszyny robocze? Stan maszyn przepadnie, postępy zostaną.')) return;
+    if (!confirm(L().killConfirm)) return;
     st = await lab.destroy(); render();
   };
   document.querySelectorAll('#labtools [data-port]').forEach((b) => { b.onclick = async () => {
@@ -82,12 +95,13 @@ window.LabPane = (() => {
   lab.onChange(refresh);
   lab.onLog((l) => { st.log.push(l); const el = $('#lablog'); el.textContent += `\n${l}`; el.scrollTop = 1e9; });
   lab.onTermData((d) => term?.write(d));
-  lab.onTermExit(() => { connected = false; term?.write('\r\n[Połączenie zakończone - kliknij tutaj, aby połączyć ponownie]\r\n'); });
+  lab.onTermExit(() => { connected = false; term?.write(`\r\n${L().reconnect}\r\n`); });
   $('#xterm').addEventListener('click', () => { if (!connected && st.phase === 'running') connect(); });
   setInterval(clock, 1000);
 
   return {
     refresh,
+    render,
     onState(fn) { listener = fn; },
     show(on) { visible = on; if (on) refresh().then(() => setTimeout(resize, 0)); },
   };

@@ -1,74 +1,84 @@
 <!DOCTYPE html>
 <html lang="pl"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'">
-<title>Pentest Academy</title>
+<title>RootLab</title>
 <link rel="stylesheet" href="../node_modules/@xterm/xterm/css/xterm.css"><link rel="stylesheet" href="style.css"></head>
 <body>
 <section id="auth" hidden>
   <div class="drag"></div>
   <div class="pitch">
-    <div class="logo">PentestAcademy</div>
-    <h1>Ucz się pentestingu na prawdziwych maszynach</h1>
+    <div class="logo">RootLab</div>
+    <h1 data-t="pitch"></h1>
     <p class="mut" id="counts"></p>
-    <ul>
-      <li>Maszyna atakująca i cel uruchamiane jednym przyciskiem</li>
-      <li>Ataki tylko na własne laboratorium</li>
-      <li>XP, rangi i ranking</li>
-    </ul>
+    <ul id="perks"></ul>
   </div>
   <form class="card" id="authform">
     <h2 id="atitle"></h2>
-    <label for="aname">Nick</label><input class="fi" id="aname" autocomplete="off" spellcheck="false" required>
-    <label for="apass">Hasło</label><input class="fi" id="apass" type="password" placeholder="min. 6 znaków" required>
+    <label for="aname" data-t="nick"></label><input class="fi" id="aname" autocomplete="off" spellcheck="false" required>
+    <label for="apass" data-t="password"></label><input class="fi" id="apass" type="password" required>
     <div id="atier">
-      <span class="label">Twój poziom</span>
+      <span class="label" data-t="yourLevel"></span>
       <div class="seg">
-        <button type="button" data-tier="zero">Od zera</button>
-        <button type="button" data-tier="basic" class="on">Znam podstawy</button>
-        <button type="button" data-tier="adv">Zaawansowany</button>
+        <button type="button" data-tier="zero"></button>
+        <button type="button" data-tier="basic" class="on"></button>
+        <button type="button" data-tier="adv"></button>
       </div>
     </div>
     <div class="err" id="aerr"></div>
     <button class="btn big" id="asubmit"></button>
     <button type="button" class="link" id="aswitch"></button>
-    <p class="mut small">Konto zapisane jest tylko na tym komputerze.</p>
+    <p class="mut small" data-t="localOnly"></p>
+    <div class="seg langs"><button type="button" data-lang="pl">Polski</button><button type="button" data-lang="en">English</button></div>
   </form>
 </section>
 <div id="app" hidden>
   <header id="top">
-    <div class="logo">PentestAcademy</div>
+    <div class="logo">RootLab</div>
     <nav>
-      <button data-view="learn">Nauka</button>
-      <button data-view="rank">Ranking</button>
-      <button data-view="profile">Profil</button>
+      <button data-view="learn"></button>
+      <button data-view="rank"></button>
+      <button data-view="profile"></button>
+      <button data-view="settings"></button>
     </nav>
     <div class="sp"></div>
     <button class="chip" id="labbadge" hidden></button>
     <span class="chip seria" id="cstreak"></span>
     <span class="chip xp" id="cxp"></span>
-    <button class="avatar" id="avatar" title="Profil"></button>
+    <button class="avatar" id="avatar"></button>
   </header>
+  <div id="update" hidden><span id="updatetext"></span><button class="btn" id="updatebtn"></button></div>
   <main id="page"></main>
   <section id="room" hidden>
     <div id="roomhead"></div>
     <div class="split">
       <div id="roompane"></div>
       <div id="labpane">
-        <header><b id="labstatus"></b><span id="labip"></span><span id="labclock"></span><span class="sp"></span>
-          <button class="btn" id="labstart">Uruchom lab</button>
-          <span id="labtools">
-            <button class="ghost" data-port="8000" data-name="Firma" title="Otwórz stronę firmy w przeglądarce (port 8000 celu)">Firma</button>
-            <button class="ghost" data-port="80" data-name="DVWA" title="Otwórz DVWA w przeglądarce (port 80 celu)">DVWA</button>
-            <button class="ghost" id="labextend">+1 h</button>
-          </span>
-          <button class="ghost danger" id="labkill">Zakończ i usuń</button></header>
-        <div class="warn" id="laberr" hidden></div>
+        <header>
+          <div class="labline"><b id="labstatus"></b><span id="labip"></span><span id="labclock"></span></div>
+          <div class="labline">
+            <button class="btn" id="labstart"></button>
+            <span id="labtools">
+              <button class="ghost" data-port="8000" data-name="company"></button>
+              <button class="ghost" data-port="80" data-name="dvwa"></button>
+              <button class="ghost" id="labextend"></button>
+            </span>
+            <span class="sp"></span>
+            <button class="ghost danger" id="labkill"></button>
+          </div>
+        </header>
+        <div class="warn" id="laberr" hidden>
+          <b id="labproblem"></b><pre id="laberrtext"></pre>
+          <div class="labline"><button class="btn" id="labrepair"></button><button class="ghost" id="labrebuild"></button></div>
+          <span class="small" id="labrepairnote"></span>
+        </div>
         <div class="card" id="labreq" hidden></div>
         <div class="labterm"><pre id="lablog"></pre><div id="xterm" hidden></div></div>
       </div>
     </div>
   </section>
 </div>
+<div id="tour" hidden><div class="card"><div class="dots" id="tourdots"></div><h2 id="tourtitle"></h2><p id="tourtext"></p>
+  <div class="labline"><button class="link" id="tourskip"></button><span class="sp"></span><button class="btn" id="tournext"></button></div></div></div>
 <script src="../node_modules/@xterm/xterm/lib/xterm.js"></script><script src="../node_modules/@xterm/addon-fit/lib/addon-fit.js"></script>
-<script src="labpane.js"></script><script src="app.js"></script>
+<script src="i18n.js"></script><script src="labpane.js"></script><script src="app.js"></script>
 </body></html>

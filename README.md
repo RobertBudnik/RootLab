@@ -1,8 +1,17 @@
-# Pentest Academy (macOS)
+# RootLab (macOS)
 Nauka pentestingu od zera na prawdziwych maszynach, lokalnie i bez subskrypcji. Tylko Maci z Apple Silicon.
 
 5 ścieżek, 19 pokoi, 55 zadań: Linux, sieci, analiza ruchu, Nmap, FTP, SMB, Metasploit, aplikacje webowe,
 hasła i eskalacja uprawnień. Konta lokalne, XP, rangi, seria dni i ranking na tym komputerze.
+
+Interfejs po polsku i angielsku (treść pokoi na razie tylko po polsku). Wcześniej aplikacja nazywała się Pentest Academy;
+konta i maszyny z tamtej wersji działają dalej.
+
+## Pobranie
+
+Gotowy `.dmg` jest w [wydaniach](https://github.com/RobertBudnik/try_hack_me_for_beginners/releases/latest).
+Aplikacja nie jest podpisana przez Apple, więc przy pierwszym otwarciu macOS ją zablokuje:
+Ustawienia systemowe → Prywatność i ochrona → „Otwórz mimo to”. Aplikacja sama informuje o nowej wersji.
 
 ## Uruchomienie
 
@@ -13,9 +22,10 @@ Ze źródeł (Node.js 22.12 lub nowszy): `npm install && npm start`. Instalator:
 Aplikacja sama pobiera [Limę](https://lima-vm.io) i stawia dwie maszyny: atakującą (Debian ARM64 + narzędzia Kali)
 i cel „poligon” (Ubuntu ARM64 z celowo podatnymi usługami).
 
-- Pierwsze uruchomienie buduje maszyny bazowe (potrzebny internet i ok. 20 GB wolnego miejsca).
+- Pierwsze uruchomienie buduje maszyny bazowe w tle (potrzebny internet i ok. 20 GB wolnego miejsca). Potem lab działa bez internetu.
 - Lab to kopie baz. „Zakończ i usuń” kasuje kopie, bazy zostają. Po zmianie szablonów bazy budują się od nowa.
-- Sesja trwa 2 godziny, można ją przedłużać.
+- Sesja trwa 1, 2 lub 4 godziny (Ustawienia), można ją przedłużać.
+- Gdy lab się wysypie: „Napraw” uruchamia go od nowa, „Zbuduj od nowa” przebudowuje maszyny. W Ustawieniach widać zajęte miejsce i można usunąć wszystkie maszyny.
 - Sieć `user-v2`, bez bridge i bez przekierowań portów. Firewall w maszynach wypuszcza ruch tylko do podsieci laboratorium.
   Uczeń ma na maszynie atakującej `sudo`, więc ten firewall chroni przed pomyłką, nie przed celowym obejściem.
 - Strony celu otworzysz w zwykłej przeglądarce: firma `http://127.0.0.1:8000`, DVWA `http://127.0.0.1:8080` (tunel SSH tylko na `127.0.0.1`; gdy port jest zajęty, aplikacja pokaże inny). Są celowo dziurawe, więc na czas labu dostęp do nich ma każdy program na tym Macu; z sieci lokalnej są niedostępne.

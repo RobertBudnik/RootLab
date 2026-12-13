@@ -1,0 +1,27 @@
+'use strict';
+// Ustawienia aplikacji w jednym pliku JSON.
+const fs = require('fs');
+const path = require('path');
+
+const VALID = { lang: ['pl', 'en'], theme: ['system', 'light', 'dark'], sessionHours: [1, 2, 4] };
+
+class Settings {
+  constructor(dir, locale = 'pl') {
+    this.file = path.join(dir, 'settings.json');
+    this.data = { lang: locale.startsWith('pl') ? 'pl' : 'en', theme: 'system', sessionHours: 2 };
+    try { this.apply(JSON.parse(fs.readFileSync(this.file, 'utf8'))); } catch { /* brak pliku: wartości domyślne */ }
+  }
+
+  apply(patch) {
+    for (const [key, allowed] of Object.entries(VALID)) if (allowed.includes(patch?.[key])) this.data[key] = patch[key];
+  }
+
+  set(patch) {
+    this.apply(patch);
+    fs.mkdirSync(path.dirname(this.file), { recursive: true });
+    fs.writeFileSync(this.file, JSON.stringify(this.data));
+    return this.data;
+  }
+}
+
+module.exports = { Settings };

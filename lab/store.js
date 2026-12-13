@@ -6,13 +6,16 @@ const path = require('path');
 const { PATHS } = require('./content');
 
 const TASK_XP = { 1: 10, 2: 20, 3: 30 };
-const RANKS = [[0, 'Nowicjusz'], [100, 'Adept'], [300, 'Zwiadowca'], [600, 'Junior Pentester'], [1000, 'Pentester'], [1400, 'Mistrz poligonu']];
+const RANKS = [0, 100, 300, 600, 1000, 1400]; // progi XP; nazwy rang są w tłumaczeniach
+const rankOf = (xp) => RANKS.filter((min) => min <= xp).length - 1;
 const TASKS = new Map(PATHS.flatMap((p) => p.rooms.flatMap((r) => r.tasks.map((t) => [t.id, { ...t, room: r }]))));
 
 const day = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const xpOf = (u) => Object.values(u.solved).reduce((sum, s) => sum + s.xp, 0);
 
 const TIERS = ['zero', 'basic', 'adv'];
+const hashPass = (pass, salt) => crypto.scryptSync(String(pass), salt, 64).toString('hex');
+const checkPass = (u, pass) => crypto.timingSafeEqual(Buffer.from(hashPass(pass, u.salt), 'hex'), Buffer.from(u.hash, 'hex'));
 const activeDays = (u) => new Set(Object.values(u.solved).map((s) => day(new Date(s.at))));
 
 // Liczba dni z rozwiązanym zadaniem w bieżącej serii. Jeden opuszczony dzień na 7 jej nie przerywa;
@@ -56,36 +59,64 @@ class Store {
 
   register(name, pass, tier) {
     name = String(name).trim();
-    if (!/^[\p{L}\p{N}_-]{3,20}$/u.test(name)) throw new Error('Nick: 3-20 znaków (litery, cyfry, _ i -).');
-    if (String(pass).length < 6) throw new Error('Hasło musi mieć co najmniej 6 znaków.');
-    if (Object.keys(this.db.users).some((n) => n.toLowerCase() === name.toLowerCase())) throw new Error('Taki nick już istnieje.');
+    if (!/^[\p{L}\p{N}_-]{3,20}$/u.test(name)) throw new Error('nickFormat');
+    if (String(pass).length < 6) throw new Error('passShort');
+    if (Object.keys(this.db.users).some((n) => n.toLowerCase() === name.toLowerCase())) throw new Error('nickTaken');
     const salt = crypto.randomBytes(16).toString('hex');
-    this.db.users[name] = { name, salt, hash: crypto.scryptSync(String(pass), salt, 64).toString('hex'), createdAt: Date.now(), tier: TIERS.includes(tier) ? tier : 'zero', solved: {}, hints: {} };
+    this.db.users[name] = { name, salt, hash: hashPass(pass, salt), createdAt: Date.now(), tier: TIERS.includes(tier) ? tier : 'zero', solved: {}, hints: {} };
     this.db.current = name;
     this.save();
   }
 
   login(name, pass) {
     const u = Object.values(this.db.users).find((x) => x.name.toLowerCase() === String(name).trim().toLowerCase());
-    if (!u || !crypto.timingSafeEqual(crypto.scryptSync(String(pass), u.salt, 64), Buffer.from(u.hash, 'hex'))) {
-      throw new Error('Zły nick lub hasło.');
-    }
+    if (!u || !checkPass(u, pass)) throw new Error('badLogin');
     this.db.current = u.name;
     this.save();
   }
 
   logout() { this.db.current = null; this.save(); }
 
+  changePassword(oldPass, newPass) {
+    const u = this.user;
+    if (!u || !checkPass(u, oldPass)) throw new Error('badPass');
+    if (String(newPass).length < 6) throw new Error('passShort');
+    u.salt = crypto.randomBytes(16).toString('hex');
+    u.hash = hashPass(newPass, u.salt);
+    this.save();
+  }
+
+  deleteAccount(pass) {
+    const u = this.user;
+    if (!u || !checkPass(u, pass)) throw new Error('badPass');
+    delete this.db.users[u.name];
+    this.db.current = null;
+    this.save();
+  }
+
+  // Wczytuje kopię postępów do zalogowanego konta; niczego nie kasuje.
+  importData(data) {
+    const u = this.user;
+    if (!u || data?.format !== 'pentest-academy-profil' || typeof data.solved !== 'object' || !data.solved) throw new Error('badBackup');
+    for (const [id, s] of Object.entries(data.solved)) {
+      const task = TASKS.get(id), full = task && TASK_XP[task.room.level];
+      if (!full || u.solved[id] || !Number.isFinite(s?.at)) continue;
+      u.solved[id] = { xp: s.xp === full / 2 ? full / 2 : full, at: Math.min(s.at, Date.now()) };
+    }
+    this.save();
+  }
+
+  onboarded() { if (this.user) { this.user.onboarded = true; this.save(); } }
+
   profile() {
     const u = this.user;
     if (!u) return null;
     const xp = xpOf(u);
-    const next = RANKS.find(([min]) => min > xp);
-    const current = RANKS.filter(([min]) => min <= xp).pop();
+    const next = RANKS.findIndex((min) => min > xp);
     return {
       name: u.name, xp, streak: streak(u), week: week(u), tier: u.tier || 'zero',
-      rank: current[1], rankXp: current[0],
-      next: next ? { xp: next[0], rank: next[1] } : null,
+      rank: rankOf(xp), rankXp: RANKS[rankOf(xp)], onboarded: !!u.onboarded,
+      next: next > 0 ? { xp: RANKS[next], rank: next } : null,
       solved: Object.keys(u.solved).filter((id) => TASKS.has(id)), hints: Object.keys(u.hints),
       last: Object.entries(u.solved).filter(([id]) => TASKS.has(id)).sort((a, b) => b[1].at - a[1].at)[0]?.[0] || null,
     };
@@ -125,7 +156,7 @@ class Store {
     const rows = Object.values(this.db.users)
       .map((u) => ({ name: u.name, xp: xpOf(u), me: u.name === this.db.current }))
       .sort((a, b) => b.xp - a.xp || a.name.localeCompare(b.name))
-      .map((r, i) => ({ ...r, pos: i + 1, rank: RANKS.filter(([min]) => min <= r.xp).pop()[1] }));
+      .map((r, i) => ({ ...r, pos: i + 1, rank: rankOf(r.xp) }));
     const mine = Math.max(0, rows.findIndex((r) => r.me));
     const from = Math.max(0, Math.min(mine - 2, rows.length - 5));
     return rows.slice(from, from + 5);
