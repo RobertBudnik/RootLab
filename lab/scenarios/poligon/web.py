@@ -77,12 +77,26 @@ class Handler(BaseHTTPRequestHandler):
             except sqlite3.Error as e:
                 return self.reply(f'Błąd SQL: {e}', 500)
             return self.reply(''.join(f'<p>{n}: {c} zł</p>' for n, c in rows) or 'Brak produktu')
+        if p == '/metoda':
+            return self.reply('<p>Ta strona przyjmuje tylko metodę POST.</p>', 405, headers=[('Allow', 'POST')])
+        if p == '/stary-adres':
+            return self.reply('<p>Przeniesiono.</p>', 302, headers=[('Location', '/nowy-adres?kod=PA{przekierowanie_widac_w_naglowku}')])
+        if p == '/nowy-adres':
+            return self.reply('<p>Jesteś pod nowym adresem.</p>')
+        if p == '/jezyk':
+            if self.headers.get('Accept-Language', '').lower().startswith('en'):
+                return self.reply('<p>Hello! PA{naglowki_wysyla_przegladarka}</p>')
+            return self.reply('<p>Dzień dobry! Ta strona ma też wersję angielską.</p>')
+        if p == '/ciasteczko':
+            return self.reply('<p>Zapamiętam Twój motyw.</p>', headers=[('Set-Cookie', 'motyw=ciemny; Max-Age=3600; Path=/')])
         if p == '/login':
             return self.reply('<form method="post">Login <input name="login"> Hasło <input name="haslo" type="password"><button>Zaloguj</button></form>')
         self.reply('Nie znaleziono', 404)
 
     def do_POST(self):
         form = {k: v[0] for k, v in parse_qs(self.rfile.read(min(int(self.headers.get('Content-Length', 0)), 4096)).decode()).items()}
+        if urlparse(self.path).path.rstrip('/') == '/metoda':
+            return self.reply('<p>Dziękuję za POST. PA{post_to_nie_get}</p>')
         if urlparse(self.path).path != '/login':
             return self.reply('Nie znaleziono', 404)
         try:  # celowa dziura: SQL injection w logowaniu

@@ -3,7 +3,7 @@
 set -eux -o pipefail
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
-apt-get install -y docker.io docker-compose-v2 nftables curl python3 vsftpd samba cron tcpdump
+apt-get install -y docker.io docker-compose-v2 nftables curl python3 vsftpd samba cron tcpdump dnsmasq-base openssl
 
 konto() { id "$1" >/dev/null 2>&1 || useradd -m -s /bin/bash "$1"; echo "$1:$2" | chpasswd; }
 konto kursant kursant
@@ -100,6 +100,126 @@ UNIT
 }
 usluga pa-web web.py
 usluga pa-netcat netcat.py
+
+# --- Podstawy: procesy i usługi ---
+cat > /opt/pa-web/straznik.py <<'PY2'
+import time
+time.sleep(10 ** 9)
+PY2
+cat > /opt/pa-web/zegar.py <<'PY2'
+import signal, time
+def sygnal(*_):
+    with open('/tmp/pa-zegar.txt', 'w') as f:
+        f.write('PA{sygnal_dotarl}\n')
+signal.signal(signal.SIGUSR1, sygnal)
+while True:
+    time.sleep(3600)
+PY2
+cat > /etc/systemd/system/pa-straznik.service <<'UNIT'
+[Unit]
+Description=Straznik kopii zapasowych
+After=network.target
+[Service]
+User=nobody
+ExecStart=/usr/bin/python3 /opt/pa-web/straznik.py --klucz PA{ps_widzi_argumenty}
+Restart=always
+[Install]
+WantedBy=multi-user.target
+UNIT
+cat > /etc/systemd/system/pa-zegar.service <<'UNIT'
+[Unit]
+Description=Zegar kursanta (reaguje na SIGUSR1)
+After=network.target
+[Service]
+User=kursant
+ExecStart=/usr/bin/python3 /opt/pa-web/zegar.py
+Restart=always
+[Install]
+WantedBy=multi-user.target
+UNIT
+systemctl enable --now pa-straznik.service pa-zegar.service
+
+# --- Podstawy: skrypty bash ---
+B=/home/kursant/bash
+install -d "$B/dane"
+for i in $(seq -w 1 200); do
+  n=$((10#$i))
+  { echo "raport $n"; if [ $((n % 15)) -eq 0 ]; then echo ALARM; fi; echo koniec; } > "$B/dane/raport_$i.txt"
+done
+seq 1 100 > "$B/liczby.txt"
+printf '#!/bin/bash\necho "PA{skrypt_ruszyl}"\n' > "$B/policz.sh"
+chmod 644 "$B/policz.sh"
+printf '#!/bin/bash\nif [ "$KLUCZ" = "otworz" ]; then echo "PA{zmienne_srodowiskowe}"; else echo "Brak zmiennej KLUCZ o wlasciwej wartosci."; fi\n' > "$B/sekret.sh"
+printf '#!/bin/bash\necho "Sprawdzam..."\nexit 42\n' > "$B/sprawdz.sh"
+chmod 755 "$B/sekret.sh" "$B/sprawdz.sh"
+chown -R kursant:kursant "$B"
+
+# --- Podstawy: DNS (dnsmasq tylko dla strefy firma.lab) ---
+cat > /etc/pa-dns.conf <<'CONF'
+port=53
+bind-dynamic
+except-interface=lo
+no-resolv
+no-hosts
+user=nobody
+group=nogroup
+local=/firma.lab/
+address=/intranet.firma.lab/10.20.30.40
+host-record=serwer.firma.lab,10.20.30.50
+cname=www.firma.lab,serwer.firma.lab
+host-record=poczta.firma.lab,10.20.30.60
+mx-host=firma.lab,poczta.firma.lab,10
+txt-record=flaga.firma.lab,"PA{dns_txt_mowi_wiecej}"
+CONF
+cat > /etc/systemd/system/pa-dns.service <<'UNIT'
+[Unit]
+Description=Pentest Academy DNS (firma.lab)
+After=network-online.target
+[Service]
+ExecStart=/usr/sbin/dnsmasq -k --conf-file=/etc/pa-dns.conf
+Restart=always
+[Install]
+WantedBy=multi-user.target
+UNIT
+systemctl enable --now pa-dns.service
+
+# --- Podstawy: usługa UDP (4040) ---
+cat > /opt/pa-web/udp.py <<'PY2'
+import socket
+s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+s.bind(('0.0.0.0', 4040))
+while True:
+    data, addr = s.recvfrom(512)
+    s.sendto(b'PA{udp_bez_polaczenia}\n' if data.strip().lower() == b'hej' else b'Powiedz hej.\n', addr)
+PY2
+
+# --- Podstawy: HTTPS z certyfikatem (8443) ---
+install -d -o paweb /opt/pa-web/tls
+openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -keyout /opt/pa-web/tls/sklep.key -out /opt/pa-web/tls/sklep.crt \
+  -subj "/O=Firma Kowalski/OU=PA{certyfikat_mowi_kim_jestem}/CN=sklep.firma.lab"
+chown paweb /opt/pa-web/tls/sklep.key /opt/pa-web/tls/sklep.crt
+cat > /opt/pa-web/tls.py <<'PY2'
+import http.server, ssl
+class H(http.server.BaseHTTPRequestHandler):
+    server_version = 'SklepKowalski/0.9'
+    sys_version = ''
+    def do_GET(self):
+        body = '<!doctype html><meta charset="utf-8"><h1>Sklep Firmy Kowalski</h1><p>W budowie.</p>'.encode()
+        self.send_response(200)
+        self.send_header('Content-Type', 'text/html; charset=utf-8')
+        self.send_header('Content-Length', str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+    def log_message(self, *args):
+        pass
+srv = http.server.ThreadingHTTPServer(('0.0.0.0', 8443), H)
+ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+ctx.load_cert_chain('/opt/pa-web/tls/sklep.crt', '/opt/pa-web/tls/sklep.key')
+srv.socket = ctx.wrap_socket(srv.socket, server_side=True)
+srv.serve_forever()
+PY2
+usluga pa-udp udp.py
+usluga pa-tls tls.py
 
 # --- Nagrany ruch z jawnym hasłem (do analizy) ---
 sleep 2

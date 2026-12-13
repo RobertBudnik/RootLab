@@ -10,10 +10,10 @@ const MAP = [
     desc: { pl: 'Linux, sieci, internet i strony. Od tego zaczyna każda ścieżka.', en: 'Linux, networking, the web. Every path starts here.' },
     skills: { pl: ['Praca w terminalu Linuksa', 'Adresy IP, porty i protokoły', 'Jak działa HTTP', 'Kodowanie i hashe'], en: ['Working in the Linux terminal', 'IP addresses, ports and protocols', 'How HTTP works', 'Encoding and hashes'] },
     modules: [
-      [{ pl: 'Linux', en: 'Linux' }, ['linux', soon('linux-procesy', 'Linux: procesy i usługi', 'Linux: processes and services'), soon('linux-bash', 'Linux: skrypty bash', 'Linux: bash scripts')]],
-      [{ pl: 'Sieci', en: 'Networking' }, ['siec', 'ruch', soon('dns', 'DNS: jak nazwy stają się adresami', 'DNS: how names become addresses'), soon('tcp-udp', 'TCP i UDP w praktyce', 'TCP and UDP in practice')]],
-      [{ pl: 'Internet i strony', en: 'The web' }, ['http', soon('przegladarka', 'Przeglądarka, ciasteczka i sesje', 'Browsers, cookies and sessions')]],
-      [{ pl: 'Kryptografia od podstaw', en: 'Cryptography basics' }, ['krypto', soon('tls', 'Szyfrowanie i certyfikaty TLS', 'Encryption and TLS certificates')]],
+      [{ pl: 'Linux', en: 'Linux' }, ['linux', 'linux-procesy', 'linux-bash']],
+      [{ pl: 'Sieci', en: 'Networking' }, ['siec', 'ruch', 'dns', 'tcp-udp']],
+      [{ pl: 'Internet i strony', en: 'The web' }, ['http', 'przegladarka']],
+      [{ pl: 'Kryptografia od podstaw', en: 'Cryptography basics' }, ['krypto', 'tls']],
     ],
   },
   {

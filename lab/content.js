@@ -62,7 +62,7 @@ tcpdump -r &lt;plik&gt; -nn</pre>`, [
         ['sn', 'Która opcja nmap wykrywa żywe hosty bez skanowania portów?', '-sn', 'Pomoc nmapa ma sekcję o wykrywaniu hostów. Szukaj „ping scan”.'],
       ]],
       ['Porty i wersje', `<p>Domyślnie nmap skanuje 1000 najpopularniejszych portów. Opcja <code>-p-</code> obejmuje wszystkie 65535, <code>-p</code> z numerem wybrane, a <code>-sV</code> rozpoznaje wersje usług.</p>`, [
-        ['ile', 'Przeskanuj wszystkie porty celu. Ile portów TCP jest otwartych?', '8', 'Domyślny skan sprawdza tylko 1000 portów. Każ nmapowi sprawdzić wszystkie.'],
+        ['ile', 'Przeskanuj wszystkie porty celu. Ile portów TCP jest otwartych?', '10', 'Domyślny skan sprawdza tylko 1000 portów. Każ nmapowi sprawdzić wszystkie.'],
         ['ftp', 'Jaki program obsługuje FTP (port 21)?', 'vsftpd', 'Wykrywanie wersji usług na jednym porcie.'],
         ['wysoki', 'Usługa na najwyższym porcie przedstawia się flagą. Jaką?', 'PA{skanuj_wszystkie_porty}', 'Domyślny skan jej nie pokaże. Najpierw wszystkie porty, potem połącz się z najwyższym netcatem.'],
       ]],
@@ -212,6 +212,98 @@ sqlmap -u '&lt;adres z parametrem&gt;' --batch --dump -T &lt;tabela&gt;</pre>`, 
       ]],
       ['Zmień skrypt', `<p>Jeśli root uruchamia skrypt, który możesz edytować, wykonasz dowolne polecenie jako root. Uprawnienia sprawdzi <code>ls -l</code>. Na efekt trzeba chwilę poczekać.</p>`, [
         ['flaga', 'Spraw, by skrypt udostępnił ci /root/flaga_cron.txt.', 'PA{cron_wykonal_moj_skrypt}', 'Skrypt uruchamia root, a Ty możesz go edytować. Dopisz skopiowanie flagi tam, gdzie ją przeczytasz, i poczekaj minutę.'],
+      ]],
+    ]),
+  ],
+},
+{
+  id: 'podstawy-2', tier: 'zero', title: 'Podstawy: rozszerzenie', icon: '🧭', desc: 'Procesy, skrypty, DNS, TCP i UDP, HTTP w przeglądarce oraz TLS.',
+  rooms: [
+    room('linux-procesy', 'Linux: procesy i usługi', 1, 30, [
+      ['Procesy', `<p>Każdy uruchomiony program to <b>proces</b>. Ma numer (PID), właściciela i polecenie, którym go uruchomiono, razem z argumentami. Argumenty widzi każdy użytkownik systemu, więc nie wolno w nich trzymać haseł.</p><pre>ps aux
+ps -eo user,pid,args
+pgrep -a &lt;fragment nazwy&gt;</pre><p>Zaloguj się na cel jako <code>kursant</code> (tak jak w pokoju o Linuksie).</p>`, [
+        ['flaga', 'Na celu działa proces strażnika kopii zapasowych. W jego argumentach jest flaga. Podaj ją.', 'PA{ps_widzi_argumenty}', 'Wypisz wszystkie procesy z pełnymi argumentami i poszukaj słowa „straznik”.'],
+        ['kto', 'Jako który użytkownik działa ten proces?', 'nobody', 'ps potrafi pokazać kolumnę z właścicielem procesu.'],
+      ]],
+      ['Usługi systemd', `<p>Programy działające stale w tle to <b>usługi</b>. W Ubuntu pilnuje ich <b>systemd</b>: uruchamia je przy starcie i podnosi po awarii.</p><pre>systemctl list-units --type=service
+systemctl status &lt;usługa&gt;
+systemctl show -p &lt;właściwość&gt; &lt;usługa&gt;</pre>`, [
+        ['usluga', 'Jak nazywa się jednostka systemd, która uruchamia strażnika? (pełna nazwa, z końcówką)', ['pa-straznik.service', 'pa-straznik'], 'Lista usług jest długa. Przefiltruj ją po słowie z nazwy procesu.'],
+        ['opis', 'Jaki opis (Description) ma ta usługa?', 'Straznik kopii zapasowych', 'status pokazuje opis w pierwszej linii, a show potrafi wypisać jedną właściwość.'],
+      ]],
+      ['Sygnały', `<p>Procesom wysyła się <b>sygnały</b>. <code>kill</code> nie zawsze zabija: domyślnie prosi proces o zakończenie, a inne sygnały mogą znaczyć coś zupełnie innego. Wysyłać sygnały możesz tylko do swoich procesów (chyba że jesteś rootem).</p><pre>kill -l
+kill -&lt;SYGNAŁ&gt; &lt;PID&gt;
+pkill -&lt;SYGNAŁ&gt; -f &lt;fragment polecenia&gt;</pre>`, [
+        ['sygnal', 'Jaki sygnał wysyła kill, gdy nie podasz żadnego? (nazwa)', ['SIGTERM', 'TERM'], 'Numer 15. kill -l zamieni numer na nazwę.'],
+        ['zegar', 'Proces zegara należy do kursanta. Wyślij mu sygnał USR1, a zostawi flagę w /tmp/pa-zegar.txt.', 'PA{sygnal_dotarl}', 'Znajdź PID procesu z „zegar” w poleceniu i wyślij mu sygnał o nazwie USR1. Potem odczytaj plik.'],
+      ]],
+    ]),
+    room('linux-bash', 'Linux: skrypty bash', 1, 30, [
+      ['Uruchamianie skryptów', `<p>Skrypt to plik z poleceniami. Uruchomisz go na dwa sposoby: podając go interpreterowi albo nadając mu prawo wykonywania i wywołując po ścieżce. Pierwsza linia <code>#!/bin/bash</code> mówi, czym go wykonać. Pliki do tego pokoju są na celu w katalogu <code>bash/</code> kursanta.</p><pre>bash &lt;skrypt&gt;
+chmod +x &lt;skrypt&gt; ; ./&lt;skrypt&gt;
+echo $?</pre><p><code>$?</code> to kod wyjścia ostatniego polecenia: 0 znaczy sukces, inna liczba błąd.</p>`, [
+        ['policz', 'Uruchom skrypt bash/policz.sh. Co wypisze?', 'PA{skrypt_ruszyl}', 'Skrypt nie ma prawa wykonywania. Możesz je nadać albo podać plik interpreterowi.'],
+        ['kod', 'Z jakim kodem wyjścia kończy się bash/sprawdz.sh?', '42', 'Zaraz po skrypcie wypisz zmienną ze znakiem zapytania.'],
+      ]],
+      ['Zmienne', `<p>Zmienna środowiskowa ustawiona przed poleceniem trafia tylko do niego. Skrypt czyta ją jak zwykłą zmienną.</p><pre>ZMIENNA=wartość &lt;polecenie&gt;
+cat &lt;skrypt&gt;</pre>`, [
+        ['zmienna', 'bash/sekret.sh wypisze flagę tylko z właściwą zmienną. Przeczytaj skrypt i uruchom go poprawnie.', 'PA{zmienne_srodowiskowe}', 'Skrypt porównuje zmienną KLUCZ z jednym słowem. Ustaw ją tylko dla tego uruchomienia.'],
+      ]],
+      ['Pętle i potoki', `<p>Pętla <code>for</code> powtarza polecenie dla każdego pliku, a potok <code>|</code> przekazuje wynik jednego polecenia do następnego. Często da się to zrobić krócej, jednym poleceniem z odpowiednią opcją.</p><pre>for f in &lt;pliki&gt;; do &lt;polecenie&gt; "$f"; done
+&lt;polecenie&gt; | wc -l
+awk '&lt;program&gt;' &lt;plik&gt;</pre>`, [
+        ['alarm', 'Ile plików w bash/dane zawiera słowo ALARM?', '13', 'grep ma opcję, która wypisuje tylko nazwy pasujących plików. Policz linie wyniku.'],
+        ['suma', 'Jaka jest suma wszystkich liczb w bash/liczby.txt?', '5050', 'Pętla dodająca liczby albo awk sumujący pierwszą kolumnę.'],
+      ]],
+    ]),
+    room('dns', 'DNS: jak nazwy stają się adresami', 1, 30, [
+      ['Nazwy i adresy', `<p><b>DNS</b> zamienia nazwy (np. <code>www.firma.lab</code>) na adresy IP. Klient pyta serwer DNS, a serwer odpowiada <b>rekordem</b>. Na celu działa serwer DNS strefy <code>firma.lab</code>: pytaj go wprost, podając jego adres na końcu polecenia.</p><pre>host &lt;nazwa&gt; &lt;serwer DNS&gt;
+grep -w &lt;usługa&gt; /etc/services</pre>`, [
+        ['port', 'Na którym porcie działa DNS?', '53', 'W /etc/services DNS nazywa się „domain”.'],
+        ['a', 'Jaki adres IP ma intranet.firma.lab?', '10.20.30.40', 'Zapytaj serwer DNS celu o tę nazwę. Odpowiedź to rekord A.'],
+      ]],
+      ['Typy rekordów', `<p>Rekordy mają typy: <b>A</b> (adres IPv4), <b>CNAME</b> (alias innej nazwy), <b>MX</b> (serwer poczty domeny), <b>TXT</b> (dowolny tekst, np. do weryfikacji domeny). Typ wybierasz opcją.</p><pre>host -t &lt;TYP&gt; &lt;nazwa&gt; &lt;serwer DNS&gt;</pre>`, [
+        ['cname', 'www.firma.lab to alias. Na jaką nazwę wskazuje?', 'serwer.firma.lab', 'Zwykłe zapytanie o www pokaże, że to alias, i dokąd prowadzi.'],
+        ['mx', 'Który serwer obsługuje pocztę domeny firma.lab?', 'poczta.firma.lab', 'Pytasz o samą domenę, rekord typu MX.'],
+        ['txt', 'Rekord TXT nazwy flaga.firma.lab skrywa flagę. Podaj ją.', 'PA{dns_txt_mowi_wiecej}', 'Rekord typu TXT dla tej nazwy.'],
+      ]],
+    ]),
+    room('tcp-udp', 'TCP i UDP w praktyce', 1, 30, [
+      ['TCP', `<p><b>TCP</b> najpierw nawiązuje połączenie w trzech krokach (SYN, odpowiedź, ACK), pilnuje kolejności i powtarza zgubione pakiety. Używają go HTTP, SSH, FTP.</p>`, [
+        ['handshake', 'Jaki pakiet wraca od serwera po SYN w trzystopniowym uzgadnianiu TCP?', ['SYN-ACK', 'SYN/ACK', 'SYNACK', 'SYN ACK', 'SYN,ACK'], 'Serwer potwierdza (ACK) i sam też wysyła SYN.'],
+      ]],
+      ['UDP', `<p><b>UDP</b> nie nawiązuje połączenia: wysyła datagram i nie sprawdza, czy dotarł. Jest szybki i prosty, używają go DNS i gry. Przez to skanowanie UDP jest wolniejsze i wymaga uprawnień roota.</p><pre>sudo nmap -sU -p &lt;zakres&gt; &lt;adres&gt;
+nc -u &lt;adres&gt; &lt;port&gt;</pre>`, [
+        ['port', 'Który port UDP z zakresu 4030-4050 jest otwarty na celu?', '4040', 'Skan UDP tylko tego zakresu. Bez sudo nmap odmówi.'],
+        ['flaga', 'Usługa na tym porcie odpowiada na jedno słowo. Wyślij „hej” i podaj flagę.', 'PA{udp_bez_polaczenia}', 'netcat w trybie UDP. Wpisz słowo i naciśnij Enter.'],
+        ['naglowek', 'Ile bajtów ma nagłówek UDP?', '8', 'Cztery pola po 2 bajty: port źródłowy, docelowy, długość, suma kontrolna.'],
+      ]],
+    ]),
+    room('przegladarka', 'Przeglądarka, metody i nagłówki HTTP', 1, 30, [
+      ['Metody i kody', `<p>Przeglądarka wysyła <b>żądanie</b> z metodą (najczęściej GET, przy formularzach POST), a serwer odpowiada <b>kodem</b>: 200 dobrze, 3xx przekierowanie, 4xx błąd klienta, 5xx błąd serwera. W curl metodę wybierasz opcją, a <code>-i</code> pokazuje nagłówki odpowiedzi. Strony są na porcie 8000 celu.</p><pre>curl -i &lt;adres&gt;
+curl -X &lt;METODA&gt; &lt;adres&gt;</pre>`, [
+        ['kod', 'Jaki kod odpowiedzi zwraca /metoda przy zwykłym GET?', '405', 'Pokaż nagłówki odpowiedzi. Kod jest w pierwszej linii.'],
+        ['metoda', 'Wyślij do /metoda żądanie metodą, której oczekuje. Podaj flagę.', 'PA{post_to_nie_get}', 'Odpowiedź na GET mówi, której metody użyć.'],
+      ]],
+      ['Przekierowania', `<p>Kod 302 i nagłówek <code>Location</code> każą przeglądarce iść gdzie indziej. Przeglądarka robi to od razu, więc nie widzisz, co było w odpowiedzi. curl domyślnie nie idzie za przekierowaniem (opcja <code>-L</code> to zmienia).</p>`, [
+        ['przekierowanie', '/stary-adres przekierowuje dalej. W adresie docelowym jest flaga.', 'PA{przekierowanie_widac_w_naglowku}', 'Nie idź za przekierowaniem. Obejrzyj nagłówki odpowiedzi.'],
+      ]],
+      ['Nagłówki i ciasteczka', `<p>Przeglądarka sama dokleja nagłówki, np. preferowany język. Serwer ustawia ciasteczka nagłówkiem <code>Set-Cookie</code>, a przeglądarka odsyła je w nagłówku <code>Cookie</code>.</p><pre>curl -H '&lt;Nagłówek&gt;: &lt;wartość&gt;' &lt;adres&gt;</pre>`, [
+        ['jezyk', '/jezyk ma wersję angielską. Poproś o nią nagłówkiem języka i podaj flagę.', 'PA{naglowki_wysyla_przegladarka}', 'Nagłówek Accept-Language z wartością dla angielskiego.'],
+        ['ciasteczko', 'Jak nazywa się ciasteczko ustawiane przez /ciasteczko?', 'motyw', 'Nazwa jest w nagłówku Set-Cookie, przed znakiem równości.'],
+      ]],
+    ]),
+    room('tls', 'Szyfrowanie i certyfikaty TLS', 1, 30, [
+      ['Szyfrowane połączenie', `<p><b>TLS</b> szyfruje połączenie (to „S” w HTTPS). Na początku serwer pokazuje <b>certyfikat</b>: kto to jest (podmiot), kto to potwierdza (wystawca) i do kiedy. Na celu działa sklep po HTTPS na nietypowym porcie.</p><pre>nmap -p &lt;zakres&gt; &lt;adres&gt;
+openssl s_client -connect &lt;adres&gt;:&lt;port&gt;</pre>`, [
+        ['port', 'Na którym porcie z zakresu 8400-8500 działa sklep po HTTPS?', '8443', 'Zwykły skan TCP tylko tego zakresu.'],
+        ['wersja', 'Jaką wersję TLS wynegocjowało połączenie?', ['TLSv1.3', 'TLS 1.3', '1.3'], 's_client wypisuje protokół w podsumowaniu połączenia.'],
+      ]],
+      ['Certyfikat', `<p>Pola certyfikatu: <b>CN</b> (nazwa serwera), <b>O</b> (organizacja), <b>OU</b> (dział). Certyfikat <b>samopodpisany</b> ma tego samego wystawcę co podmiot, więc przeglądarka mu nie ufa.</p><pre>openssl s_client -connect &lt;adres&gt;:&lt;port&gt; | openssl x509 -noout -subject -issuer</pre>`, [
+        ['cn', 'Na jaką nazwę (CN) wystawiono certyfikat?', 'sklep.firma.lab', 'Wypisz podmiot (subject) certyfikatu.'],
+        ['ou', 'Pole OU certyfikatu zawiera flagę. Podaj ją.', 'PA{certyfikat_mowi_kim_jestem}', 'Ten sam podmiot, pole OU.'],
+        ['samo', 'Czy certyfikat jest samopodpisany? (tak/nie)', ['tak', 'yes'], 'Porównaj podmiot (subject) z wystawcą (issuer).'],
       ]],
     ]),
   ],
