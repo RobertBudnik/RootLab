@@ -4,24 +4,34 @@ const $ = (s) => document.querySelector(s);
 const $$ = (s) => document.querySelectorAll(s);
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-let profile = null, paths = [], settings = { lang: 'pl', theme: 'system', sessionHours: 2 }, version = '';
+let profile = null, paths = [], unlockShare = 0.8, currentPath = null, settings = { lang: 'pl', theme: 'system', sessionHours: 2 }, version = '';
 let view = 'learn', roomId = null, ip = null, filter = null, registering = true, tier = 'basic';
 let openSections = new Set();
 window.T = () => I18N[settings.lang] || I18N.pl;
 const t = () => window.T();
 const errorText = (code) => t().errors[code] || code;
 
-const rooms = () => paths.flatMap((p) => p.rooms);
-const pathOf = (id) => paths.find((p) => p.rooms.some((r) => r.id === id));
+// Pokój może być w kilku ścieżkach: lista bez powtórzeń.
+const rooms = () => [...new Map(paths.flatMap((p) => p.rooms).map((r) => [r.id, r])).values()];
+const pathOf = (id) => (currentPath?.rooms.some((r) => r.id === id) ? currentPath : paths.find((p) => p.rooms.some((r) => r.id === id)));
 const solved = (id) => profile.solved.includes(id);
 const done = (tasks) => tasks.filter((x) => solved(x.id)).length;
 const pct = (n, all) => (all ? Math.round((n / all) * 100) : 0);
 const bar = (n, all) => `<div class="bar"><i data-w="${pct(n, all)}"></i></div>`;
 // Szerokość paska ustawiana z JS.
+// Ścieżka zablokowana, dopóki nie ma określonej części zadań ze ścieżki wymaganej.
+const locked = (p) => {
+  const req = p.requires && paths.find((y) => y.id === p.requires);
+  if (!req) return null;
+  const tasks = req.rooms.flatMap((r) => r.tasks);
+  return done(tasks) / Math.max(1, tasks.length) < unlockShare ? req : null;
+};
 const paint = () => $$('.bar i[data-w]').forEach((i) => { i.style.width = `${i.dataset.w}%`; });
 
 function apply(data) {
   profile = data.profile; paths = data.paths;
+  if (data.unlockShare) unlockShare = data.unlockShare;
+  if (currentPath) currentPath = paths.find((p) => p.id === currentPath.id) || null;
   if (data.settings) {
     settings = data.settings;
     LabPane.setFont(settings.termFont);
@@ -38,7 +48,7 @@ function statics() {
   $$('[data-t]').forEach((el) => { el.textContent = x[el.dataset.t]; });
   $('#apass').placeholder = x.passHint;
   $('#perks').innerHTML = x.perks.map((p) => `<li>${esc(p)}</li>`).join('');
-  const all = paths.flatMap((p) => p.rooms.flatMap((r) => r.tasks));
+  const all = rooms().flatMap((r) => r.tasks);
   $('#counts').textContent = x.counts(paths.length, all.length);
   $$('[data-tier]').forEach((b) => { b.textContent = x.tierPick[b.dataset.tier]; });
   $$('[data-lang]').forEach((b) => b.classList.toggle('on', b.dataset.lang === settings.lang));
@@ -75,42 +85,71 @@ function page(name, html) {
 
 const note = () => (settings.lang === 'pl' ? '' : `<p class="mut small">${esc(t().polishOnly)}</p>`);
 
-// Pokój ostatnio ruszany, a gdy go brak, pierwszy niedokończony na poziomie gracza.
+// Pokój ostatnio ruszany, a gdy go brak, pierwszy niedokończony w otwartych ścieżkach na poziomie gracza.
 function nextRoom() {
   const unfinished = (r) => done(r.tasks) < r.tasks.length;
   const last = rooms().find((r) => r.tasks.some((x) => x.id === profile.last));
   if (last && unfinished(last)) return last;
-  return paths.filter((p) => p.tier === profile.tier).flatMap((p) => p.rooms).find(unfinished) || rooms().find(unfinished);
+  const open = paths.filter((p) => !locked(p));
+  return open.filter((p) => p.tier === profile.tier).flatMap((p) => p.rooms).find(unfinished) || open.flatMap((p) => p.rooms).find(unfinished);
+}
+
+// Węzeł mapy drogi: ścieżka z zawodem, postępem, blokadą i znacznikiem „tu jesteś”.
+function pathNode(p, here) {
+  const x = t(), tasks = p.rooms.flatMap((r) => r.tasks), n = done(tasks), lock = locked(p);
+  const soon = p.modules.flatMap((m) => m.rooms).filter((r) => r.soon).length;
+  return `<button class="pathcard node ${lock ? 'locked' : ''} ${here ? 'here' : ''}" data-path="${p.id}">
+    <span class="top"><span class="chip accent">${x.tiers[p.tier]}</span>${here ? `<span class="chip hereflag">📍 ${x.youAreHere}</span>` : ''}<span class="sp"></span>
+      <span class="mut small">${x.rooms(p.rooms.length)}${soon ? ` · ${x.soonCount(soon)}` : ''}</span></span>
+    ${p.career ? `<span class="career">${x.career}: <b>${x.careers[p.career]}</b></span>` : ''}
+    <b class="ptitle">${esc(p.title)}</b><span class="mut">${esc(p.desc)}</span><span class="sp"></span>
+    ${lock ? `<span class="small mut">🔒 ${esc(x.lockedBy(Math.round(unlockShare * 100), lock.title))}</span>`
+      : `<span class="small ${n === tasks.length ? 'accent' : 'mut'}">${n === tasks.length ? x.pathDone : n ? x.pathActive : x.pathNew} · ${pct(n, tasks.length)}%</span>`}${bar(n, tasks.length)}</button>`;
 }
 
 function showLearn() {
+  currentPath = null;
   const x = t(), next = nextRoom();
-  const list = paths.filter((p) => !filter || p.tier === filter);
+  const here = next && (paths.filter((p) => !locked(p) && p.rooms.some((r) => r.id === next.id)).find((p) => p.tier === profile.tier) || paths.find((p) => !locked(p) && p.rooms.some((r) => r.id === next.id)));
+  const [root, ...branches] = paths;
   page('learn', `
     ${next ? `<div class="panel resume"><div><div class="accent small strong">${done(next.tasks) ? x.resume : x.startRoom}</div>
       <h2>${esc(next.title)}</h2>${bar(done(next.tasks), next.tasks.length)}</div>
       <button class="btn big" data-room="${next.id}">${done(next.tasks) ? x.continue : x.go}</button></div>`
       : `<div class="panel">${x.allDone}</div>`}
-    <div class="listhead"><h1>${x.paths}</h1><div class="sp"></div>
-      ${[['', x.all], ...Object.entries(x.tiers)].map(([k, v]) => `<button class="filter ${(filter || '') === k ? 'on' : ''}" data-filter="${k}">${v}</button>`).join('')}</div>
+    <div class="listhead"><h1>${x.roadmap}</h1></div><p class="mut">${x.roadmapSub}</p>
     ${note()}
-    <div class="cards">${list.map((p) => {
-      const tasks = p.rooms.flatMap((r) => r.tasks), n = done(tasks);
-      return `<button class="pathcard" data-path="${p.id}">
-        <span class="top"><span class="chip accent">${x.tiers[p.tier]}</span><span class="mut small">${x.rooms(p.rooms.length)}</span></span>
-        <b>${esc(p.title)}</b><span class="mut">${esc(p.desc)}</span><span class="sp"></span>
-        <span class="small ${n === tasks.length ? 'accent' : 'mut'}">${n === tasks.length ? x.pathDone : n ? x.pathActive : x.pathNew}</span>${bar(n, tasks.length)}</button>`;
-    }).join('')}</div>`);
-  $$('#page [data-filter]').forEach((b) => { b.onclick = () => { filter = b.dataset.filter || null; showLearn(); }; });
+    <div class="roadmap"><div class="rm-root">${pathNode(root, here === root)}</div>
+      <div class="rm-links" aria-hidden="true"><i></i><i></i><i></i></div>
+      <div class="rm-branches">${branches.map((p) => pathNode(p, here === p)).join('')}</div></div>`);
 }
 
 function showPath(id) {
-  const x = t(), p = paths.find((y) => y.id === id);
-  page('path', `<button class="link" id="back">← ${x.paths}</button><h1>${esc(p.title)}</h1><p class="mut">${esc(p.desc)}</p>
-    <div class="list">${p.rooms.map((r, i) => `<button class="roomrow" data-room="${r.id}">
-      <span class="num ${done(r.tasks) === r.tasks.length ? 'ok' : ''}">${done(r.tasks) === r.tasks.length ? '✓' : i + 1}</span>
-      <span class="grow"><b>${esc(r.title)}</b><span class="mut small">${x.roomMeta(r.minutes, done(r.tasks), r.tasks.length)}</span></span>
-      <span class="progress">${bar(done(r.tasks), r.tasks.length)}</span></button>`).join('')}</div>`);
+  const x = t(), p = paths.find((y) => y.id === id), lock = locked(p);
+  currentPath = p;
+  const tasks = p.rooms.flatMap((r) => r.tasks), n = done(tasks);
+  let num = 0;
+  page('path', `<button class="link" id="back">← ${x.roadmap}</button>
+    <div class="pathhero panel"><div class="grow">
+      ${p.career ? `<span class="career">${x.career}: <b>${x.careers[p.career]}</b></span>` : ''}
+      <h1>${esc(p.title)}</h1><p class="mut">${esc(p.desc)}</p>
+      <span class="small mut">${x.done(pct(n, tasks.length))}</span>${bar(n, tasks.length)}
+      ${lock ? `<p class="warn">🔒 ${esc(x.lockedBy(Math.round(unlockShare * 100), lock.title))}</p>` : ''}</div>
+      <div class="skills"><h3>${x.skillsTitle}</h3><ul>${p.skills.map((k) => `<li>${esc(k)}</li>`).join('')}</ul></div></div>
+    ${p.modules.map((m, mi) => {
+      const real = m.rooms.filter((r) => !r.soon), mt = real.flatMap((r) => r.tasks), md = done(mt);
+      return `<section class="module"><div class="modhead"><span class="mut small">${x.module} ${mi + 1}</span><h2>${esc(m.title)}</h2><span class="sp"></span>
+        ${mt.length ? `<span class="small ${md === mt.length ? 'accent' : 'mut'}">${md}/${mt.length}</span>` : ''}</div>
+      <div class="list">${m.rooms.map((r) => {
+        num++;
+        if (r.soon) return `<div class="roomrow soon"><span class="num">${num}</span><span class="grow"><b>${esc(r.title)}</b><span class="mut small">${x.soonTag}</span></span></div>`;
+        const ok = done(r.tasks) === r.tasks.length;
+        return `<button class="roomrow" data-room="${r.id}" ${lock ? 'disabled' : ''}>
+          <span class="num ${ok ? 'ok' : ''}">${ok ? '✓' : num}</span>
+          <span class="grow"><b>${esc(r.title)}</b><span class="mut small">${x.roomMeta(r.minutes, done(r.tasks), r.tasks.length)}</span></span>
+          <span class="progress">${bar(done(r.tasks), r.tasks.length)}</span></button>`;
+      }).join('')}</div></section>`;
+    }).join('')}`);
   $('#back').onclick = showLearn;
 }
 

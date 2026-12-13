@@ -4,6 +4,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { PATHS } = require('./content');
+const { MAP, UNLOCK_SHARE } = require('./map');
 
 const TASK_XP = { 1: 10, 2: 20, 3: 30 };
 const RANKS = [0, 100, 300, 600, 1000, 1400]; // progi XP; nazwy rang są w tłumaczeniach
@@ -156,12 +157,21 @@ class Store {
   }
 
   // Treść dla okna: bez odpowiedzi; podpowiedź dopiero po jej odsłonięciu.
-  content() {
+  // Ścieżki z mapy drogi; pokoje z content.js, zapowiedzi jako { soon: true }.
+  content(lang = 'pl') {
     const hints = this.user?.hints || {};
     const open = (r) => (t) => ({ id: t.id, question: t.question, xp: TASK_XP[r.level], hint: hints[t.id] ? t.hint : null });
-    return PATHS.map((p) => ({ ...p, rooms: p.rooms.map((r) => ({
-      ...r, tasks: r.tasks.map(open(r)), sections: r.sections.map((s) => ({ ...s, tasks: s.tasks.map(open(r)) })),
-    })) }));
+    const ROOMS = new Map(PATHS.flatMap((p) => p.rooms).map((r) => [r.id, r]));
+    const room = (r) => ({ ...r, tasks: r.tasks.map(open(r)), sections: r.sections.map((s) => ({ ...s, tasks: s.tasks.map(open(r)) })) });
+    const tr = (o) => o[lang] || o.pl;
+    return MAP.map((p) => {
+      const modules = p.modules.map(([title, items]) => ({
+        title: tr(title),
+        rooms: items.map((it) => (typeof it === 'string' ? room(ROOMS.get(it)) : { id: it.id, title: tr(it.soon), soon: true })),
+      }));
+      const rooms = [...new Map(modules.flatMap((m) => m.rooms).filter((r) => !r.soon).map((r) => [r.id, r])).values()];
+      return { id: p.id, tier: p.tier, career: p.career, requires: p.requires, title: tr(p.title), desc: tr(p.desc), skills: tr(p.skills), modules, rooms };
+    });
   }
 
   hint(id) {

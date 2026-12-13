@@ -113,3 +113,21 @@ html[data-contrast=on] .panel,html[data-contrast=on] .card,html[data-contrast=on
 .chart{width:100%;height:120px;display:block}.chart rect{fill:var(--panel2)}.chart rect.on{fill:var(--acc)}
 .histrow{display:flex;gap:14px;align-items:center;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:9px 2px;width:100%}
 .histrow .grow{display:flex;flex-direction:column}.histrow:hover b:first-child{color:var(--acc-text)}
+
+/* mapa drogi */
+.roadmap{display:flex;flex-direction:column;align-items:center;margin-top:14px}
+.rm-root{width:min(520px,100%)}.rm-root .pathcard{width:100%}
+.rm-links{position:relative;width:calc(100% - 33%);height:36px}
+.rm-links:before{content:"";position:absolute;left:50%;top:0;height:18px;border-left:2px solid var(--line)}
+.rm-links:after{content:"";position:absolute;left:0;right:0;top:18px;border-top:2px solid var(--line)}
+.rm-links i{position:absolute;top:18px;height:18px;border-left:2px solid var(--line)}
+.rm-links i:nth-child(1){left:0}.rm-links i:nth-child(2){left:50%}.rm-links i:nth-child(3){right:0}
+.rm-branches{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;width:100%}
+.pathcard.node{min-height:220px}.pathcard.locked{opacity:.65}.pathcard.here{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}
+.pathcard .top{display:flex;gap:8px;align-items:center}.chip.hereflag{color:var(--on-acc);background:var(--acc)}
+.career{font-size:13px;color:var(--mut)}.career b{color:var(--fg)}.ptitle{font-size:20px}
+.pathhero{display:flex;gap:28px;margin:10px 0 20px}.pathhero .skills{width:300px;flex:none}.pathhero ul{margin:6px 0 0;padding-left:18px;line-height:1.8}
+.module{margin-bottom:22px}.modhead{display:flex;align-items:baseline;gap:12px;margin-bottom:6px}.modhead h2{margin:0}
+.roomrow.soon{opacity:.55;cursor:default}.roomrow:disabled{opacity:.5}
+.pathcard .career b{font-size:13px;font-weight:700;margin:0}
+.roomrow:disabled:hover{border-color:var(--line)}.roomrow:disabled{cursor:default}
