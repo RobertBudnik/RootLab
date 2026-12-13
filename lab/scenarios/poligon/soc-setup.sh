@@ -27,5 +27,17 @@ systemctl restart rsyslog
 install -d -o analityk -g analityk /home/analityk/sprawy
 python3 /opt/pa-soc-logs.py /home/analityk/sprawy
 chown -R analityk:analityk /home/analityk/sprawy
+# Reguły wykrywania: przykład do przerobienia w pokoju o regułach.
+install -d -o analityk -g analityk /home/analityk/reguly
+cat > /home/analityk/reguly/przyklad.reg <<'REG'
+# Przykładowa reguła: za dużo nieudanych logowań z jednego adresu.
+nazwa: zgadywanie hasel SSH
+plik: sprawy/auth.log
+szukaj: Failed password
+grupuj: from
+licz: linie
+prog: 1000
+REG
+chown analityk:analityk /home/analityk/reguly/przyklad.reg
 echo 'Sprawy do analizy są w katalogu sprawy/. Logi z innych maszyn: /var/log/zdalne/' > /home/analityk/czytaj.txt
 chown analityk:analityk /home/analityk/czytaj.txt

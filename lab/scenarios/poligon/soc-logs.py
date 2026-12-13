@@ -73,3 +73,70 @@ for i in range(60):
 lines.sort(key=lambda e: e[0])
 with open(f'{out}/access.log', 'w') as f:
     f.write('\n'.join(l for _, l in lines) + '\n')
+
+# --- Pokoje o wykrywaniu. Osobne ziarno: dane wyżej zostają bez zmian. ---
+rnd = random.Random(7)
+
+# zapora.log: szybki skan, powolny skan, zwykły ruch i jeden bardzo aktywny klient
+fw = []
+day = datetime(2026, 12, 5, 0, 0, 0)
+
+
+def zapora(t, src, dpt, ok):
+    up = int((t - day).total_seconds()) + 86400 * 3
+    act = 'ACCEPT' if ok else 'DROP'
+    return (t, f"{t.strftime('%b')} {t.day:2d} {t.strftime('%H:%M:%S')} fw01 kernel: [{up}.{rnd.randint(0, 999999):06d}] pa-zapora {act} IN=eth0 OUT= SRC={src} DST=10.0.0.5 PROTO=TCP SPT={rnd.randint(30000, 65000)} DPT={dpt} SYN")
+
+
+OPEN = (22, 80, 443)
+for _ in range(400):  # zwykli goście strony
+    t = day + timedelta(seconds=rnd.randint(0, 86399))
+    fw.append(zapora(t, f'100.64.{rnd.randint(1, 6)}.{rnd.randint(2, 250)}', rnd.choice((80, 443)), True))
+for _ in range(300):  # jeden bardzo aktywny, ale zwyczajny klient
+    t = day + timedelta(seconds=rnd.randint(0, 86399))
+    fw.append(zapora(t, '100.64.7.7', 443, True))
+for h in range(8, 17):  # administrator
+    fw.append(zapora(day + timedelta(hours=h, minutes=rnd.randint(0, 59)), '10.0.0.23', 22, True))
+ports = list(range(1, 1001))
+rnd.shuffle(ports)
+t = day + timedelta(hours=10, minutes=15, seconds=3)
+for p in ports:  # szybki skan
+    t += timedelta(milliseconds=rnd.randint(5, 15))
+    fw.append(zapora(t, '198.51.100.66', p, p in OPEN))
+SLOW = [21, 23, 25, 53, 110, 111, 135, 139, 143, 161, 389, 445, 465, 587, 631, 993, 995, 1080, 1433, 1521,
+        2049, 2375, 3000, 3306, 3389, 5000, 5432, 5900, 5985, 6379, 8000, 8008, 8080, 8443, 8888, 9000, 9090, 9200, 11211, 27017]
+for i, p in enumerate(SLOW):  # powolny skan: jeden port co 30 minut
+    fw.append(zapora(day + timedelta(minutes=10 + 30 * i, seconds=rnd.randint(0, 9)), '192.0.2.200', p, False))
+fw.sort(key=lambda e: e[0])
+with open(f'{out}/zapora.log', 'w') as f:
+    f.write('\n'.join(l for _, l in fw) + '\n')
+
+# poczta-auth.log: password spraying z pięciu adresów i pracownik z wciśniętym Caps Lockiem
+NAMES = ['adam', 'agata', 'aleksander', 'alicja', 'anna', 'bartek', 'beata', 'damian', 'dorota', 'ewelina',
+         'filip', 'grzegorz', 'hanna', 'igor', 'iwona', 'jakub', 'joanna', 'julia', 'karol', 'karolina',
+         'krzysztof', 'lena', 'lukasz', 'magda', 'marcin', 'marek', 'marta', 'michal', 'monika', 'natalia',
+         'oliwia', 'patryk', 'paulina', 'piotr', 'rafal', 'sebastian', 'szymon', 'tomasz', 'weronika', 'zofia']
+ev = []
+day = datetime(2026, 12, 6, 0, 0, 0)
+for _ in range(50):  # zwykłe logowania w dzień
+    t = day + timedelta(hours=rnd.randint(7, 17), minutes=rnd.randint(0, 59), seconds=rnd.randint(0, 59))
+    ev.append((t, f'Accepted password for {rnd.choice(NAMES)} from 10.0.1.{rnd.randint(10, 90)} port {rnd.randint(40000, 65000)} ssh2'))
+t = day + timedelta(hours=8, minutes=2)
+for i in range(20):  # Caps Lock
+    t += timedelta(seconds=rnd.randint(3, 9))
+    ev.append((t, f'Failed password for kamil from 10.0.0.31 port {rnd.randint(40000, 65000)} ssh2'))
+ev.append((t + timedelta(seconds=40), f'Accepted password for kamil from 10.0.0.31 port {rnd.randint(40000, 65000)} ssh2'))
+for r, start in enumerate((day + timedelta(hours=3), day + timedelta(hours=4, minutes=30))):
+    t = start
+    for i, name in enumerate(NAMES):
+        t += timedelta(seconds=rnd.randint(20, 40))
+        ip = f'203.0.113.{10 + (i + r) % 5}'
+        if r == 1 and name == 'marta':
+            ev.append((t, f'Accepted password for marta from {ip} port {rnd.randint(30000, 60000)} ssh2'))
+            ev.append((t + timedelta(seconds=1), 'pam_unix(sshd:session): session opened for user marta(uid=1027) by (uid=0)'))
+        else:
+            ev.append((t, f'Failed password for {name} from {ip} port {rnd.randint(30000, 60000)} ssh2'))
+ev.sort(key=lambda e: e[0])
+with open(f'{out}/poczta-auth.log', 'w') as f:
+    for t, msg in ev:
+        f.write(syslog(t, 'mail01', 'sshd', msg) + '\n')

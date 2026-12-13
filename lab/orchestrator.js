@@ -310,7 +310,6 @@ class Lab extends EventEmitter {
   // Serwer SOC: dokładany do działającego labu. Pierwszy raz buduje bazę (kilka minut).
   enableSoc() {
     if (this.phase !== 'running') return Promise.reject(new Error(this.m('noLab')));
-    if (this.readSession()?.socIp) return Promise.resolve(this.readSession());
     if (!this.socJob) {
       this.socBusy = true;
       this.emit('change');
@@ -323,6 +322,8 @@ class Lab extends EventEmitter {
 
   async doSoc() {
     const t0 = Date.now();
+    // Adres w sesji nie wystarczy: maszyna mogła się zatrzymać albo zniknąć.
+    if (this.readSession()?.socIp && (await this.find(lab('soc')))?.status === 'Running') return this.readSession();
     await this.ensureBase('soc');
     this.checkCancel();
     const existing = await this.find(lab('soc'));

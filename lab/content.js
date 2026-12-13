@@ -360,6 +360,58 @@ grep '&lt;tekst&gt;' &lt;plik&gt;</pre>`, [
         ['hydra', 'Puść hydrę na SSH konta anna (jak w pokoju o hydrze). Po ataku znajdź w logu SOC udane logowanie anny. Jaką metodą się zalogowała? (słowo po „Accepted”)', 'password', 'Szukaj „Accepted” razem z nazwą konta.'],
       ]],
     ])),
+    soc(room('wykryj-skan', 'Wykrywanie skanowania', 2, 40, [
+      ['Skan w logu zapory', `<p>Zapora sieciowa może zapisywać każdą próbę połączenia: adres źródłowy (<code>SRC=</code>), port docelowy (<code>DPT=</code>) i decyzję: <b>ACCEPT</b> (przepuszczone) albo <b>DROP</b> (odrzucone). Skaner portów puka do wielu różnych portów jednego serwera, więc w takim logu widać jeden adres przy setkach różnych portów.</p><p>Nagrany log zapory jest na serwerze SOC w <code>sprawy/zapora.log</code>. Zaloguj się z maszyny atakującej: <code>ssh analityk@{SOC}</code>, hasło <code>analityk</code>.</p><pre>grep -o '&lt;przedrostek&gt;[^ ]*' &lt;plik&gt;
+sort -u
+uniq -c</pre><p>Ważne: liczba linii to nie to samo co liczba <i>różnych</i> portów.</p>`, [
+        ['adres', 'Który adres sprawdził najwięcej różnych portów?', '198.51.100.66', 'Dla każdego adresu policz różne wartości DPT, a nie linie.'],
+        ['porty', 'Ile różnych portów sprawdził ten adres?', '1000', 'Zawęź log do tego adresu, wytnij porty i usuń powtórzenia.'],
+        ['otwarte', 'Ile z tych prób zapora przepuściła (ACCEPT)?', '3', 'Te same linie, tym razem patrz na decyzję zapory.'],
+      ]],
+      ['Powolny skan', `<p>Sprytniejszy atakujący skanuje powoli, na przykład jeden port co pół godziny. Taki skan ginie wśród zwykłego ruchu, jeśli patrzysz tylko na liczbę linii z jednego adresu. W tym samym logu jest też bardzo aktywny, ale zwyczajny klient strony: dużo linii, ale zawsze ten sam port.</p>`, [
+        ['wolny', 'Inny adres skanował powoli przez cały dzień. Który?', '192.0.2.200', 'Szukaj adresu, który ma dużo różnych portów, choć mało linii.'],
+        ['wolne-porty', 'Ile różnych portów sprawdził?', '40', 'Ta sama metoda co dla szybkiego skanu.'],
+        ['minuty', 'Co ile minut wysyłał kolejną próbę?', '30', 'Porównaj godziny kilku kolejnych linii tego adresu.'],
+        ['klient', 'Który adres ma dużo linii, ale tylko jeden port?', '100.64.7.7', 'Policz linie na adres i porównaj z liczbą różnych portów.'],
+      ]],
+      ['Skan na żywo', `<p>Teraz sam bądź atakującym i zobacz, co widzi obrońca. Cel wysyła swoje logi na serwer SOC (plik celu w <code>/var/log/zdalne/</code>). Z maszyny atakującej uruchom na celu <b>nmap</b> z wykrywaniem wersji usług dla portów 22 i 8000 i poczekaj, aż skończy (to potrwa około półtorej minuty). Potem przeczytaj log celu na SOC.</p><p>Wykrywanie wersji wysyła do usług różne próbki, także takie, których serwer WWW nie rozumie. Serwer WWW celu zapisuje każde żądanie z kodem odpowiedzi.</p>`, [
+        ['nazwa', 'Jedno żądanie zdradza skaner już w nazwie ścieżki. Podaj tę nazwę bez cyfr na końcu.', ['nmaplowercheck', '/nmaplowercheck'], 'Szukaj w logu celu żądań GET z Twojego adresu, które dostały 404.'],
+        ['plik', 'Inne żądanie pyta o plik z rozszerzeniem .bak, zapisany kodowaniem procentowym. Jaka to nazwa pliku po odkodowaniu?', ['Trinity.txt.bak', 'trinity.txt.bak'], '%6E to litera n, a %2e to kropka. Sama nazwa pliku, bez katalogu.'],
+        ['kod', 'Jakim kodem odpowiedzi serwer WWW kwitował próbki, których nie rozumiał?', '400', 'Popatrz na linie z dziwnymi znakami w miejscu żądania.'],
+      ]],
+    ])),
+    soc(room('wykryj-hasla', 'Wykrywanie zgadywania haseł', 2, 35, [
+      ['Inny wzór ataku', `<p>W pokoju o logach Linuksa widziałeś zgadywanie haseł: jeden adres, setki prób, kilka kont. Firmy blokują to limitem prób na konto. Atakujący odpowiada odwrotną taktyką: jedno popularne hasło sprawdzane na wielu kontach, po jednej czy dwie próby na konto, z kilku adresów. Żadne konto nie przekracza limitu.</p><p>Na SOC czeka log serwera poczty: <code>sprawy/poczta-auth.log</code>.</p>`, [
+        ['nieudane', 'Ile jest wszystkich nieudanych logowań?', '99', 'Policz linie z komunikatem o złym haśle.'],
+        ['adresy', 'Ataki przyszły z jednej podsieci 203.0.113.x. Z ilu różnych adresów?', '5', 'Wytnij adresy z nieudanych prób z tej podsieci i usuń powtórzenia.'],
+        ['konta', 'Ile różnych kont próbowano z tych adresów?', '40', 'Tym razem wytnij nazwę konta po słowie „for”.'],
+        ['razy', 'Ile najwięcej nieudanych prób przypada na jedno konto z tych adresów?', '2', 'Policz powtórzenia nazw kont i spójrz na największą liczbę.'],
+      ]],
+      ['Atak czy pomyłka', `<p>Nie każda seria błędnych haseł to atak. Pracownik z wciśniętym Caps Lockiem potrafi pomylić się kilkanaście razy z rzędu. Różnica: pomyłka dotyczy jednego konta i zwykle kończy się udanym logowaniem z tego samego, firmowego adresu.</p>`, [
+        ['typ', 'Jak po angielsku nazywa się atak „jedno hasło, wiele kont”? (dwa słowa)', 'password spraying', 'Hasło jest „rozpylane” po wielu kontach.'],
+        ['pracownik', 'Który adres z sieci firmy (10.x) ma najwięcej nieudanych prób?', '10.0.0.31', 'Policz nieudane próby na adres, tylko dla adresów 10.'],
+        ['jego-konto', 'Na które konto się logował?', 'kamil', 'Wszystkie jego próby dotyczą tego samego konta.'],
+      ]],
+      ['Trafienie', `<p>Spraying wystarczy, że trafi raz. Szukaj udanego logowania z adresu atakującego.</p>`, [
+        ['przejete', 'Które konto przejęto?', 'marta', 'Udane logowanie hasłem z podsieci atakującego.'],
+        ['skad', 'Z którego adresu?', '203.0.113.12', 'Ta sama linia.'],
+        ['czas', 'O której? (GG:MM:SS)', '04:43:36', 'Godzina na początku tej linii. To konto loguje się też później, ale z sieci firmy.'],
+      ]],
+    ])),
+    soc(room('reguly', 'Reguły wykrywania', 3, 45, [
+      ['Reguła zamiast ręcznej pracy', `<p>Analityk nie czyta logów linia po linii codziennie od nowa. Zapisuje to, czego szuka, jako <b>regułę</b>, a system sam podnosi alarm. Na serwerze SOC jest proste narzędzie <code>regula</code>, które uruchamia regułę na logu i wypisuje alarmy.</p><p>Reguła to kilka linii <code>klucz: wartość</code>:</p><ul><li><code>plik</code>: który log czytać,</li><li><code>szukaj</code>: tekst, który musi być w linii,</li><li><code>grupuj</code>: według czego grupować, np. słowo <code>from</code> (wartość stoi po nim) albo przedrostek <code>SRC=</code>,</li><li><code>licz</code>: <code>linie</code> albo inny klucz, wtedy liczy <i>różne</i> wartości w grupie,</li><li><code>prog</code>: alarm, gdy wynik grupy jest co najmniej taki.</li></ul><p>Przykład czeka w <code>reguly/przyklad.reg</code>. Narzędzie zna prawdziwe ataki w nagranych logach i na końcu ocenia regułę: ile ataków przegapiła i ile dała fałszywych alarmów. Za regułę bez pomyłek daje flagę.</p><pre>regula &lt;plik reguły&gt;
+nano &lt;plik&gt;</pre>`, [
+        ['zero', 'Uruchom regułę przykładową. Ile alarmów daje?', '0', 'Wynik jest w linii „Alarmów”.'],
+        ['flaga1', 'Popraw próg tak, żeby reguła złapała oba ataki z auth.log, ale nie pomyłkę pracownika. Podaj flagę z oceny.', 'PA{prog_oddziela_atak_od_pomylki}', 'Pracownik pomylił się 3 razy, najmniejszy atak to kilkadziesiąt prób. Próg musi leżeć pomiędzy.'],
+      ]],
+      ['Liczenie różnych wartości', `<p>Napisz regułę dla <code>sprawy/zapora.log</code>, która wykryje oba skany z pokoju o wykrywaniu skanowania. Najpierw spróbuj liczyć linie i zobacz, co się dzieje, potem zmień, co liczysz.</p>`, [
+        ['falszywy', 'Reguła grupująca po adresie i licząca linie z progiem 41: który adres daje fałszywy alarm?', '100.64.7.7', 'Zobacz listę alarmów i porównaj z tym, co wiesz o ruchu z tego pliku.'],
+        ['flaga2', 'Napisz regułę, która łapie oba skany i nic więcej. Podaj flagę.', 'PA{licz_rozne_porty}', 'Skan to wiele różnych portów, nie wiele linii.'],
+      ]],
+      ['Reguła na spraying', `<p>Ostatnia reguła: <code>sprawy/poczta-auth.log</code>. Musi złapać wszystkie pięć adresów z password sprayingu, ale nie pracownika z Caps Lockiem. Zwróć uwagę, że pracownik ma więcej nieudanych prób niż każdy z adresów atakujących.</p>`, [
+        ['flaga3', 'Podaj flagę za regułę bez pomyłek.', 'PA{jedno_haslo_wiele_kont}', 'Co odróżnia atakującego od pracownika? Liczba różnych kont, a nie liczba prób.'],
+      ]],
+    ])),
   ],
 },
 ];

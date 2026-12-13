@@ -1,8 +1,8 @@
 # RootLab (macOS)
 Nauka pentestingu od zera na prawdziwych maszynach, lokalnie i bez subskrypcji. Tylko Maci z Apple Silicon.
 
-28 pokoi i 106 zadań: Linux (procesy, skrypty bash), sieci (DNS, TCP i UDP), HTTP, TLS, analiza ruchu, Nmap, FTP, SMB,
-Metasploit, aplikacje webowe, hasła, eskalacja uprawnień oraz obrona: logi systemowe, logi WWW i centralne zbieranie logów. Konta lokalne, XP, rangi, seria dni i ranking na tym komputerze.
+31 pokoi i 131 zadań: Linux (procesy, skrypty bash), sieci (DNS, TCP i UDP), HTTP, TLS, analiza ruchu, Nmap, FTP, SMB,
+Metasploit, aplikacje webowe, hasła, eskalacja uprawnień oraz obrona: logi systemowe, logi WWW, centralne zbieranie logów, wykrywanie skanowania i password sprayingu oraz własne reguły wykrywania. Konta lokalne, XP, rangi, seria dni i ranking na tym komputerze.
 
 Mapa drogi z czterema ścieżkami kariery (Podstawy, Junior Pentester, Obrona / SOC, Web i forensics), podzielonymi na moduły;
 pokoje zapowiedziane są oznaczone „wkrótce”. Kto zna podstawy, może je pominąć testem (7 z 8 dobrych odpowiedzi). Terminal z kartami, schowkiem, szukaniem i zmianą czcionki. Statystyki w profilu

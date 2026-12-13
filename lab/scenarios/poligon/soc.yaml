@@ -69,6 +69,10 @@ provision:
 - mode: data
   path: /opt/pa-soc-logs.py
   file: soc-logs.py
+- mode: data
+  path: /usr/local/bin/regula
+  permissions: "755"
+  file: soc-regula.py
 - mode: system
   script: |
     #!/bin/bash
