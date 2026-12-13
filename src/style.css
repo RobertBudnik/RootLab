@@ -31,3 +31,13 @@ h1{margin:0 0 4px;font-size:28px}h2{margin-top:26px}.sub{color:var(--mut);margin
 .tile{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;cursor:pointer}.tile:hover{border-color:#3b516b}
 .tile b{display:block}.tile span{color:var(--mut);font-size:12px}
 .fi{background:#0f1722;border:1px solid var(--line);color:var(--fg);padding:9px 12px;border-radius:8px;font:13px ui-monospace,Menlo,monospace;width:300px;margin-right:8px}
+[hidden]{display:none!important}
+#labroot{flex:1;display:flex;flex-direction:column;min-width:0;padding:40px 16px 16px;gap:10px}
+#labroot header{display:flex;gap:14px;align-items:center;flex-wrap:wrap}#labroot header .sp{flex:1}#labroot header .ghost{margin:0;padding:8px 12px}
+.ghost.danger{color:var(--bad);border-color:var(--bad)}
+#labroot .cols{flex:1;display:flex;gap:14px;min-height:0}
+#labtasks{width:320px;flex:none;overflow:auto}#labtasks h2{margin:0 0 4px;font-size:18px}#labtasks .card{padding:12px 14px}#labtasks .fi{width:100%;margin:8px 0}#labtasks .solved{opacity:.6}
+#labtasks summary{cursor:pointer;color:var(--mut);font-size:13px}
+.labterm{flex:1;min-width:0;display:flex;background:#05080c;border:1px solid var(--line);border-radius:12px;padding:10px}
+#xterm{flex:1;min-width:0;min-height:0;overflow:hidden}
+#lablog{flex:1;margin:0;overflow:auto;white-space:pre-wrap;word-break:break-all;font:11px/1.5 ui-monospace,Menlo,monospace;color:var(--mut)}

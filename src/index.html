@@ -1,14 +1,25 @@
 <!DOCTYPE html>
 <html lang="pl"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'">
-<title>Pentest Academy</title><meta name="claude:search" content="Interactive cybersecurity learning app in dark terminal style. Browse 25 modules from networking to penetration testing, run simulated terminal labs, take quizzes and solve 14 capture-the-flag challenges. Also known as a pentest academy or hacking trainer."><link rel="stylesheet" href="style.css"></head>
+<title>Pentest Academy</title><meta name="claude:search" content="Interactive cybersecurity learning app in dark terminal style. Browse 25 modules from networking to penetration testing, run simulated terminal labs, take quizzes and solve 14 capture-the-flag challenges. Also known as a pentest academy or hacking trainer."><link rel="stylesheet" href="../node_modules/@xterm/xterm/css/xterm.css"><link rel="stylesheet" href="style.css"></head>
 <body>
 <aside id="side"><div class="drag"></div>
   <div class="brand">🛡️ Pentest Academy<small>od zera do pentestera</small></div>
   <div class="stats"><div id="xp"></div><div class="bar"><i id="pbar"></i></div><div id="ptxt"></div></div>
+  <div class="item" id="labnav" hidden>🧪 Lab na żywo (VM)</div>
   <nav id="nav"></nav>
   <button id="reset" class="ghost">Zresetuj postępy</button>
 </aside>
 <main id="main"></main>
+<section id="labroot" hidden>
+  <header><b id="labstatus"></b><span id="labip"></span><span id="labclock"></span><span class="sp"></span>
+    <button class="btn" id="labstart">Uruchom laboratorium</button>
+    <button class="ghost" id="labextend">Przedłuż (+1 h)</button>
+    <button class="ghost danger" id="labkill">Zakończ i usuń</button></header>
+  <div class="warn" id="laberr" hidden></div>
+  <div class="cols"><div id="labtasks"></div>
+    <div class="labterm"><pre id="lablog"></pre><div id="xterm" hidden></div></div></div>
+</section>
 <script src="curriculum.js"></script><script src="extras.js"></script><script src="ctf.js"></script><script src="vsh.js"></script><script src="app.js"></script>
+<script src="../node_modules/@xterm/xterm/lib/xterm.js"></script><script src="../node_modules/@xterm/addon-fit/lib/addon-fit.js"></script><script src="labview.js"></script>
 </body></html>
