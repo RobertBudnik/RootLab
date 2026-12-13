@@ -36,7 +36,8 @@
     "asarUnpack": [
       "lab/scenarios/**",
       "node_modules/node-pty/**"
-    ]
+    ],
+    "npmRebuild": false
   },
   "dependencies": {
     "@xterm/addon-fit": "^0.11.0",

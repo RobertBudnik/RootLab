@@ -291,7 +291,8 @@ class Lab extends EventEmitter {
 
   // Polecenie dla terminala SSH do maszyny atakującej.
   terminalCommand() {
-    return { file: this.limaBin(), args: ['shell', '--workdir', '/home/student', lab('attacker')] };
+    // cd w gościu: katalog domowy w Limie to np. /home/student.guest, nie /home/student.
+    return { file: this.limaBin(), args: ['shell', '--workdir', '/', lab('attacker'), 'bash', '-c', 'cd && touch .hushlogin && exec bash -l'] };
   }
 }
 
