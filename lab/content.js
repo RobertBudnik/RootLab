@@ -445,6 +445,63 @@ nano &lt;plik&gt;</pre>`, [
     ])),
   ],
 },
+{
+  id: 'analiza', tier: 'adv', title: 'Forensics', icon: '🔍', desc: 'Analiza śladów po włamaniu na kopii serwera i plikach z ukrytymi danymi.',
+  rooms: [
+    soc(room('os-czasu', 'Kopia dysku i oś czasu', 3, 40, [
+      ['Kopia do analizy', `<p>Po włamaniu nie analizuje się oryginalnego serwera. Robi się <b>kopię</b> i pracuje na niej, żeby niczego nie zmienić w dowodach. Na serwerze SOC czeka kopia plików serwera web01, tego samego, którego log czytałeś w pokoju o logach Linuksa: <code>dowody/kopia-web01.tar.gz</code>. Zaloguj się z maszyny atakującej: <code>ssh analityk@{SOC}</code>, hasło <code>analityk</code>.</p><p>Archiwum tar zapamiętuje czas ostatniej zmiany każdego pliku. Rozpakuj je we własnym katalogu.</p><pre>mkdir &lt;katalog&gt;
+tar xzf &lt;archiwum&gt; -C &lt;katalog&gt;
+find &lt;katalog&gt; -type f</pre>`, [
+        ['host', 'Jak nazywa się maszyna, z której pochodzi kopia? (plik etc/hostname)', 'web01', 'Przeczytaj ten plik w rozpakowanej kopii.'],
+        ['pliki', 'Ile zwykłych plików (bez katalogów) jest w kopii?', '20', 'Wyszukaj tylko pliki i policz linie wyniku.'],
+      ]],
+      ['Oś czasu', `<p><b>Oś czasu</b> to lista zdarzeń posortowana według czasu. Najprostsza oś czasu w forensics to pliki posortowane po dacie ostatniej zmiany. Atakujący zmienia pliki po kolei, więc na osi widać jego kroki.</p><pre>find &lt;katalog&gt; -type f -printf '%T+ %p\\n' | sort
+find &lt;katalog&gt; -newermt &lt;data&gt;</pre><p>Włamanie nastąpiło 3 grudnia 2026 w nocy.</p>`, [
+        ['ile', 'Ile plików zmieniono 3 grudnia 2026?', '8', 'Pokaż tylko pliki nowsze niż początek tego dnia.'],
+        ['pierwszy', 'Który plik zmieniono jako pierwszy po włamaniu? Podaj ścieżkę.', ['/home/backup/.ssh/authorized_keys', 'home/backup/.ssh/authorized_keys', 'web01/home/backup/.ssh/authorized_keys', 'authorized_keys', '.ssh/authorized_keys'], 'Pierwsza linia osi czasu z tego dnia.'],
+        ['ostatni', 'Który plik zmieniono jako ostatni?', ['/home/backup/.bash_history', 'home/backup/.bash_history', 'web01/home/backup/.bash_history', '.bash_history'], 'Ostatnia linia osi czasu.'],
+        ['razem', 'Cztery pliki zmieniły się w tej samej sekundzie. Ile sekund później niż pierwszy plik z 3 grudnia?', '96', 'Odejmij czasy dwóch linii osi czasu. Godziny mogą się różnić od logu, bo maszyna pokazuje czas w swojej strefie, ale różnica zostaje ta sama.'],
+      ]],
+      ['Kto to zrobił', `<p>Oś czasu mówi <i>co</i> i <i>kiedy</i>. Odpowiedzi na pytanie <i>jak</i> szukaj w historii poleceń, którą bash zapisuje przy wylogowaniu w ukrytym pliku w katalogu domowym.</p>`, [
+        ['polecenie', 'Które polecenie z historii zmieniło naraz te cztery pliki? (sama nazwa programu)', ['useradd', 'sudo useradd -m serwis2', 'useradd -m serwis2'], 'Te pliki opisują konta i grupy w systemie.'],
+        ['konto', 'Z którego konta wpisywano te polecenia?', 'backup', 'Popatrz, w którym katalogu domowym leży plik z historią.'],
+      ]],
+    ])),
+    soc(room('slady', 'Ślady w systemie plików', 3, 35, [
+      ['Ukryte miejsca', `<p>Atakujący zostawia na serwerze swoje pliki: narzędzia, skrypty, klucze. Lubi katalogi, do których każdy może pisać (<code>/tmp</code>, <code>/var/tmp</code>), i nazwy zaczynające się od kropki, bo zwykłe <code>ls</code> ich nie pokazuje. Pracuj na rozpakowanej kopii z pokoju o osi czasu.</p><pre>ls -la &lt;katalog&gt;
+find &lt;katalog&gt; -name '.*'</pre>`, [
+        ['katalog', 'Jaki ukryty katalog założył atakujący? Podaj pełną ścieżkę na serwerze.', ['/var/tmp/.cache', '/var/tmp/.cache/', 'var/tmp/.cache'], 'Szukaj nazw zaczynających się od kropki w katalogach tymczasowych.'],
+        ['skrypt', 'Jak nazywa się skrypt w tym katalogu?', 'aktualizuj.sh', 'Wylistuj zawartość tego katalogu.'],
+        ['adres', 'Z jakim adresem IP łączy się skrypt?', ['203.0.113.45', '203.0.113.45:8080'], 'Przeczytaj skrypt.'],
+      ]],
+      ['Jak przetrwać restart', `<p>Atakujący chce wrócić, nawet gdy ktoś zmieni hasło albo zrestartuje serwer. Takie mechanizmy to <b>persystencja</b>. Dwa najprostsze: zadanie w <b>cron</b> (uruchamiane co jakiś czas) i własny klucz SSH w pliku <code>authorized_keys</code> (logowanie bez hasła).</p>`, [
+        ['cron', 'Jak nazywa się plik z zadaniem cron dodany przez atakującego?', ['aktualizacja', '/etc/cron.d/aktualizacja'], 'Porównaj pliki w katalogu cron.d i ich daty.'],
+        ['minuty', 'Co ile minut cron uruchamia skrypt?', '5', 'Pierwsze pole wpisu cron to minuty. Ukośnik znaczy „co ile”.'],
+        ['klucz', 'Jaki komentarz ma dopisany klucz SSH? (ostatnie pole linii)', 'kali@atak', 'Przeczytaj plik z kluczami konta, na które się włamano.'],
+      ]],
+      ['Historia poleceń', `<p>Historia poleceń to prawie zeznanie. Pokazuje kolejne kroki atakującego, także te, po których nie został żaden plik.</p>`, [
+        ['pobrany', 'Jaki plik atakujący pobrał i potem usunął?', 'narzedzia.tar.gz', 'Szukaj polecenia pobierającego z sieci i polecenia usuwającego.'],
+        ['grupa', 'Do jakiej grupy dodał nowe konto serwis2?', 'sudo', 'Szukaj polecenia zmieniającego konto użytkownika. Potwierdzisz to w pliku z grupami.'],
+        ['uid', 'Jaki numer UID dostało konto serwis2?', '1002', 'Plik z kontami: trzecie pole linii.'],
+      ]],
+    ])),
+    soc(room('stego', 'Ukryte dane w plikach', 3, 30, [
+      ['Plik nie jest tym, czym się wydaje', `<p>Rozszerzenie nazwy pliku to tylko umowa i łatwo je zmienić. Prawdziwy typ zdradzają pierwsze bajty pliku, tzw. <b>sygnatura</b> (magic bytes): PDF zaczyna się od <code>%PDF</code>, ZIP od <code>PK</code>, a PNG od bajtu 89 i liter PNG. Na serwerze SOC czeka plik <code>dowody/faktura.pdf</code> znaleziony u atakującego.</p><pre>file &lt;plik&gt;
+xxd &lt;plik&gt; | head</pre>`, [
+        ['typ', 'Jakiego typu jest naprawdę plik faktura.pdf? (nazwa formatu)', ['PNG', 'PNG image', 'PNG image data'], 'Zapytaj system o typ pliku zamiast wierzyć nazwie.'],
+        ['bajty', 'Podaj pierwsze 4 bajty pliku szesnastkowo (bez spacji).', ['89504e47', '89504E47', '8950 4e47', '89 50 4e 47'], 'Zrzut szesnastkowy pierwszej linii pliku.'],
+      ]],
+      ['Tekst w środku', `<p>Nawet plik binarny może zawierać zwykły tekst, na przykład komentarz zapisany w obrazku. Program <b>strings</b> wypisuje z pliku wszystkie ciągi czytelnych znaków.</p>`, [
+        ['komentarz', 'W obrazku zapisano komentarz z flagą. Podaj ją.', 'PA{strings_widzi_tekst}', 'Wypisz czytelne ciągi z pliku i poszukaj flagi.'],
+      ]],
+      ['Coś po końcu pliku', `<p>Plik PNG kończy się blokiem <b>IEND</b>. Przeglądarka obrazków ignoruje wszystko, co jest dalej, więc można tam dokleić inne dane, na przykład archiwum ZIP. Obrazek dalej się otwiera, a w środku jest schowek. Program do archiwów ZIP szuka ich spisu treści od końca pliku, więc często poradzi sobie z takim „obrazkiem”.</p><pre>unzip -l &lt;plik&gt;
+unzip -p &lt;plik&gt; &lt;nazwa w archiwum&gt;</pre>`, [
+        ['nazwa', 'Jak nazywa się plik schowany w doklejonym archiwum?', 'tajne.txt', 'Wypisz zawartość archiwum. Ostrzeżenie o dodatkowych bajtach na początku jest tu spodziewane.'],
+        ['flaga', 'Na końcu tego pliku jest flaga. Podaj ją.', 'PA{dane_po_koncu_pliku}', 'Wypisz zawartość schowanego pliku na ekran.'],
+      ]],
+    ])),
+  ],
+},
 ];
 
 module.exports = { PATHS };

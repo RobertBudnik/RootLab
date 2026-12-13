@@ -50,7 +50,7 @@ const MAP = [
     modules: [
       [{ pl: 'Web zaawansowany', en: 'Advanced web' }, [soon('ssrf', 'SSRF: serwer pyta za Ciebie', 'SSRF: the server asks for you'), soon('jwt', 'Tokeny JWT', 'JWT tokens'), soon('deserializacja', 'Niebezpieczna deserializacja', 'Insecure deserialisation')]],
       [{ pl: 'Kryptografia', en: 'Cryptography' }, ['krypto', 'john']],
-      [{ pl: 'Forensics', en: 'Forensics' }, [soon('os-czasu', 'Kopia dysku i oś czasu', 'Disk image and timeline'), soon('pamiec', 'Analiza pamięci', 'Memory analysis'), soon('slady', 'Ślady w systemie plików', 'File system traces'), soon('skrypt', 'Analiza podejrzanego skryptu', 'Analysing a suspicious script'), soon('stego', 'Ukryte dane w plikach', 'Data hidden in files')]],
+      [{ pl: 'Forensics', en: 'Forensics' }, ['os-czasu', soon('pamiec', 'Analiza pamięci', 'Memory analysis'), 'slady', soon('skrypt', 'Analiza podejrzanego skryptu', 'Analysing a suspicious script'), 'stego']],
     ],
   },
 ];

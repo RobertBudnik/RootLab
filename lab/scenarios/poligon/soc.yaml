@@ -73,6 +73,9 @@ provision:
   path: /usr/local/bin/regula
   permissions: "755"
   file: soc-regula.py
+- mode: data
+  path: /opt/pa-soc-dowody.py
+  file: soc-dowody.py
 - mode: system
   script: |
     #!/bin/bash
