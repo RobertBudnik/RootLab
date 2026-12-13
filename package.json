@@ -11,7 +11,8 @@
   "build": {
     "appId": "pl.pentestacademy.app",
     "productName": "Pentest Academy",
-    "mac": { "category": "public.app-category.education", "target": ["dmg"] },
-    "files": ["main.js", "src/**/*"]
+    "mac": { "icon": "build/icon.png", "category": "public.app-category.education", "target": ["dmg"] },
+    "files": ["main.js", "src/**/*", "build/icon.png"],
+    "directories": { "buildResources": "build" }
   }
 }
