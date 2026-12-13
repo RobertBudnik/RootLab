@@ -1,4 +1,4 @@
-const { app, BrowserWindow, nativeTheme, shell } = require('electron');
+const { app, BrowserWindow, Menu, nativeTheme, shell } = require('electron');
 const path = require('path');
 const os = require('os');
 const registerLab = require('./lab/ipc');
@@ -17,6 +17,13 @@ app.whenReady().then(() => {
   // Motyw z ustawień przed otwarciem okna, żeby nie mignął zły kolor.
   nativeTheme.themeSource = new Settings(path.join(os.homedir(), 'Library', 'Application Support', 'pentest-academy-lab'), app.getLocale()).data.theme;
   if (process.platform === 'darwin' && app.dock) app.dock.setIcon(path.join(__dirname, 'build', 'icon.png'));
+  // Menu bez systemowego powiększania: Cmd+plus/minus/0 zmienia czcionkę terminala.
+  Menu.setApplicationMenu(Menu.buildFromTemplate([
+    { role: 'appMenu' },
+    { role: 'editMenu' },
+    { label: 'View', submenu: [{ role: 'togglefullscreen' }] },
+    { role: 'windowMenu' },
+  ]));
   create();
   registerLab();
 });

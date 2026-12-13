@@ -52,7 +52,11 @@ window.I18N = {
       problem: 'Coś poszło nie tak.', repair: 'Napraw', repairFull: 'Zbuduj od nowa',
       repairNote: '„Napraw” uruchamia lab od nowa. „Zbuduj od nowa” przebudowuje maszyny (potrzebny internet).',
       company: 'Firma', dvwa: 'DVWA',
+      tab: (n) => `Terminal ${n}`, newTab: 'Nowa karta terminala (Cmd+T)', closeTab: 'Zamknij kartę',
+      find: 'Szukaj w terminalu', notFound: 'Brak', prev: 'Poprzednie', next: 'Następne', closeFind: 'Zamknij szukanie',
+      menu: { copy: 'Kopiuj', paste: 'Wklej', selectAll: 'Zaznacz wszystko', find: 'Szukaj… (Cmd+F)', clear: 'Wyczyść ekran' },
     },
+    termFont: 'Czcionka terminala', termFontHint: 'W terminalu: Cmd+plus, Cmd+minus, Cmd+0.',
     tour: [
       ['Witaj w RootLab', 'Uczysz się na prawdziwych maszynach. Wszystko działa na tym Macu, a atakujesz tylko własne laboratorium.'],
       ['Laboratorium', 'W pokoju po prawej masz terminal maszyny atakującej, a nad nim adres celu. Lab uruchamiasz jednym przyciskiem i kończysz, kiedy chcesz.'],
@@ -113,7 +117,11 @@ window.I18N = {
       problem: 'Something went wrong.', repair: 'Repair', repairFull: 'Rebuild',
       repairNote: '“Repair” restarts the lab. “Rebuild” rebuilds the machines (internet needed).',
       company: 'Company', dvwa: 'DVWA',
+      tab: (n) => `Terminal ${n}`, newTab: 'New terminal tab (Cmd+T)', closeTab: 'Close tab',
+      find: 'Find in terminal', notFound: 'None', prev: 'Previous', next: 'Next', closeFind: 'Close search',
+      menu: { copy: 'Copy', paste: 'Paste', selectAll: 'Select all', find: 'Find… (Cmd+F)', clear: 'Clear screen' },
     },
+    termFont: 'Terminal font size', termFontHint: 'In the terminal: Cmd+plus, Cmd+minus, Cmd+0.',
     tour: [
       ['Welcome to RootLab', 'You learn on real machines. Everything runs on this Mac, and you only attack your own lab.'],
       ['The lab', 'Inside a room, the right side is a terminal on the attacker machine with the target address above it. One button starts the lab and you end it whenever you like.'],

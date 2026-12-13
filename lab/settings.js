@@ -3,12 +3,13 @@
 const fs = require('fs');
 const path = require('path');
 
-const VALID = { lang: ['pl', 'en'], theme: ['system', 'light', 'dark'], sessionHours: [1, 2, 4] };
+const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
+const VALID = { lang: ['pl', 'en'], theme: ['system', 'light', 'dark'], sessionHours: [1, 2, 4], termFont: range(10, 24) };
 
 class Settings {
   constructor(dir, locale = 'pl') {
     this.file = path.join(dir, 'settings.json');
-    this.data = { lang: locale.startsWith('pl') ? 'pl' : 'en', theme: 'system', sessionHours: 2 };
+    this.data = { lang: locale.startsWith('pl') ? 'pl' : 'en', theme: 'system', sessionHours: 2, termFont: 13 };
     try { this.apply(JSON.parse(fs.readFileSync(this.file, 'utf8'))); } catch { /* brak pliku: wartości domyślne */ }
   }
 

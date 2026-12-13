@@ -1,6 +1,6 @@
 'use strict';
 // Most między orkiestratorem a oknem: IPC, terminal (node-pty), zadania, sprzątanie przy wyjściu.
-const { app, ipcMain, dialog, powerMonitor, shell, nativeTheme, BrowserWindow } = require('electron');
+const { app, ipcMain, dialog, powerMonitor, shell, nativeTheme, clipboard, Menu, BrowserWindow } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const pty = require('node-pty');
@@ -24,11 +24,13 @@ module.exports = function registerLab() {
     nativeTheme.themeSource = settings.data.theme;
   };
   applySettings();
-  let term = null;
+  const terms = new Map(); // id karty -> proces terminala
   let logLines = [];
 
   const send = (channel, data) => BrowserWindow.getAllWindows().forEach((w) => w.webContents.send(channel, data));
-  const closeTerm = () => { const t = term; term = null; t?.kill(); };
+  const closeTerm = (id) => {
+    for (const [k, t] of terms) if (id === undefined || k === id) { terms.delete(k); t.kill(); }
+  };
   lab.on('log', (l) => { logLines = [...logLines, l].slice(-200); send('lab:log', l); });
   lab.on('change', () => {
     if (lab.phase !== 'running') { closeTerm(); closeSites(); }
@@ -109,21 +111,32 @@ module.exports = function registerLab() {
     send('lab:change');
     return state();
   });
-  ipcMain.handle('term:open', (_e, cols, rows) => {
-    if (lab.phase !== 'running') return false;
-    closeTerm();
+  ipcMain.handle('term:open', (_e, id, cols, rows) => {
+    if (lab.phase !== 'running' || typeof id !== 'number') return false;
+    closeTerm(id);
+    if (terms.size >= 4) return false;
     const { file, args } = lab.terminalCommand();
     const t = pty.spawn(file, args, {
       name: 'xterm-256color', cols, rows, cwd: app.getPath('home'),
       env: { ...process.env, PATH: `/opt/homebrew/bin:/usr/local/bin:${process.env.PATH}`, LANG: 'C.UTF-8' },
     });
-    term = t;
-    t.onData((d) => { if (term === t) send('term:data', d); });
-    t.onExit(() => { if (term === t) { term = null; send('term:exit'); } });
+    terms.set(id, t);
+    t.onData((d) => { if (terms.get(id) === t) send('term:data', { id, d }); });
+    t.onExit(() => { if (terms.get(id) === t) { terms.delete(id); send('term:exit', id); } });
     return true;
   });
-  ipcMain.on('term:input', (_e, data) => term?.write(String(data)));
-  ipcMain.on('term:resize', (_e, cols, rows) => { if (cols > 0 && rows > 0) term?.resize(cols, rows); });
+  ipcMain.on('term:input', (_e, id, data) => terms.get(id)?.write(String(data)));
+  ipcMain.on('term:resize', (_e, id, cols, rows) => { if (cols > 0 && rows > 0) terms.get(id)?.resize(cols, rows); });
+  ipcMain.on('term:close', (_e, id) => closeTerm(id));
+  ipcMain.handle('clip:read', () => clipboard.readText());
+  ipcMain.handle('clip:write', (_e, text) => { clipboard.writeText(String(text)); });
+  // Menu pod prawym przyciskiem w terminalu; zwraca wybraną akcję.
+  ipcMain.handle('term:menu', (e, labels, canCopy) => new Promise((resolve) => {
+    let picked = null;
+    const item = (key, extra = {}) => ({ label: labels[key], click: () => { picked = key; }, ...extra });
+    Menu.buildFromTemplate([item('copy', { enabled: !!canCopy }), item('paste'), { type: 'separator' }, item('selectAll'), item('find'), item('clear')])
+      .popup({ window: BrowserWindow.fromWebContents(e.sender), callback: () => resolve(picked) });
+  }));
 
   // Po uśpieniu Maca licznik trzeba przeliczyć od nowa.
   powerMonitor.on('resume', () => { const s = lab.readSession(); if (s && lab.phase === 'running') lab.arm(s.expiresAt); });

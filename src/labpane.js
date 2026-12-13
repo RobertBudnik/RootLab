@@ -1,29 +1,130 @@
-// Panel laboratorium: sterowanie VM i terminal SSH. Jeden na całą aplikację.
+// Panel laboratorium: sterowanie VM i terminale SSH (do 4 kart). Jeden na całą aplikację.
 window.LabPane = (() => {
   const $ = (s) => document.querySelector(s);
   const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const L = () => window.T().lab;
-  let st = { phase: 'idle', log: [] }, pre, term, fit, connected = false, visible = false, listener = () => {};
+  const MAX_TABS = 4, DEFAULT_FONT = 13;
+  let st = { phase: 'idle', log: [] }, pre, visible = false, listener = () => {};
+  let tabs = [], active = null, nextId = 1, fontSize = DEFAULT_FONT;
 
-  function makeTerm() {
-    term = new Terminal({ fontFamily: 'ui-monospace, Menlo, monospace', fontSize: 13, cursorBlink: true, theme: { background: '#0b101c', cursor: '#a3ea2a' } });
-    fit = new FitAddon.FitAddon();
-    term.loadAddon(fit);
-    term.open($('#xterm'));
-    term.onData((d) => lab.termInput(d));
-    term.onResize(({ cols, rows }) => lab.termResize(cols, rows));
-    new ResizeObserver(resize).observe($('#xterm'));
+  // ---- karty terminala ----
+  function makeTab() {
+    if (tabs.length >= MAX_TABS) return;
+    const el = document.createElement('div');
+    el.className = 'tpane';
+    $('#xterm').append(el);
+    const term = new Terminal({ fontFamily: 'ui-monospace, Menlo, monospace', fontSize, cursorBlink: true, theme: { background: '#0b101c', cursor: '#a3ea2a', selectionBackground: '#3b4a6b' } });
+    const fit = new FitAddon.FitAddon(), search = new SearchAddon.SearchAddon();
+    term.loadAddon(fit); term.loadAddon(search);
+    term.open(el);
+    const tab = { id: nextId++, term, fit, search, el, connected: false };
+    term.onData((d) => lab.termInput(tab.id, d));
+    term.onResize(({ cols, rows }) => lab.termResize(tab.id, cols, rows));
+    term.attachCustomKeyEventHandler((e) => keys(e));
+    el.addEventListener('contextmenu', (e) => { e.preventDefault(); menu(tab); });
+    el.addEventListener('click', () => { if (!tab.connected && st.phase === 'running') connect(tab); });
+    tabs.push(tab);
+    select(tab);
+    connect(tab);
   }
-  function resize() { if (fit && visible && $('#xterm').offsetHeight > 0) fit.fit(); }
 
-  async function connect() {
-    connected = true;
-    if (!term) makeTerm();
-    term.reset(); resize();
-    connected = await lab.termOpen(term.cols, term.rows);
-    if (connected) term.focus();
+  function closeTab(tab) {
+    lab.termClose(tab.id);
+    tab.term.dispose(); tab.el.remove();
+    tabs = tabs.filter((t) => t !== tab);
+    if (active === tab) active = null;
+    if (tabs.length) select(tabs[tabs.length - 1]); else renderTabs();
   }
 
+  function closeAll() { tabs.forEach((t) => { t.term.dispose(); t.el.remove(); }); tabs = []; active = null; renderTabs(); }
+
+  function select(tab) {
+    active = tab;
+    tabs.forEach((t) => { t.el.hidden = t !== tab; });
+    renderTabs();
+    setTimeout(() => { resize(); tab.term.focus(); }, 0);
+  }
+
+  function renderTabs() {
+    const l = L(), box = $('#termtabs');
+    box.innerHTML = tabs.map((t, i) => `<button role="tab" aria-selected="${t === active}" class="${t === active ? 'on' : ''}" data-tab="${t.id}">${esc(l.tab(i + 1))}${tabs.length > 1 ? `<span class="x" data-close="${t.id}" title="${esc(l.closeTab)}" aria-label="${esc(l.closeTab)}">✕</span>` : ''}</button>`).join('') +
+      (tabs.length < MAX_TABS ? `<button id="newtab" title="${esc(l.newTab)}" aria-label="${esc(l.newTab)}">+</button>` : '');
+    box.querySelectorAll('[data-tab]').forEach((b) => { b.onclick = (e) => {
+      const close = e.target.dataset.close;
+      const tab = tabs.find((t) => t.id === Number(close || b.dataset.tab));
+      if (close) closeTab(tab); else select(tab);
+    }; });
+    const add = $('#newtab');
+    if (add) add.onclick = makeTab;
+  }
+
+  function resize() { if (active && visible && active.el.offsetHeight > 0) active.fit.fit(); }
+
+  async function connect(tab) {
+    tab.connected = true;
+    tab.term.reset(); resize();
+    tab.connected = await lab.termOpen(tab.id, tab.term.cols, tab.term.rows);
+    if (tab.connected && tab === active) tab.term.focus();
+  }
+
+  // ---- czcionka, skróty, menu, szukanie ----
+  function setFont(n, save) {
+    fontSize = Math.min(24, Math.max(10, n || DEFAULT_FONT));
+    tabs.forEach((t) => { t.term.options.fontSize = fontSize; });
+    resize();
+    if (save) lab.setSettings({ termFont: fontSize });
+  }
+
+  function keys(e) {
+    if (e.type !== 'keydown' || !e.metaKey) return true;
+    const k = e.key.toLowerCase();
+    const actions = { '=': () => setFont(fontSize + 1, true), '+': () => setFont(fontSize + 1, true), '-': () => setFont(fontSize - 1, true),
+      '0': () => setFont(DEFAULT_FONT, true), f: openSearch, t: makeTab };
+    if (!actions[k]) return true; // Cmd+C, Cmd+V i reszta idą do menu Edycja
+    e.preventDefault();
+    actions[k]();
+    return false;
+  }
+
+  async function menu(tab) {
+    const choice = await lab.termMenu(L().menu, tab.term.hasSelection());
+    if (choice === 'copy') lab.clipWrite(tab.term.getSelection());
+    if (choice === 'paste') tab.term.paste(await lab.clipRead());
+    if (choice === 'selectAll') tab.term.selectAll();
+    if (choice === 'find') openSearch();
+    if (choice === 'clear') tab.term.clear();
+    tab.term.focus();
+  }
+
+  function openSearch() {
+    $('#termsearch').hidden = false;
+    $('#termfind').select();
+    $('#termfind').focus();
+    resize();
+  }
+  function closeSearch() {
+    $('#termsearch').hidden = true;
+    active?.search.clearDecorations();
+    resize();
+    active?.term.focus();
+  }
+  function find(back, incremental) {
+    const q = $('#termfind').value;
+    if (!active || !q) { $('#termfound').textContent = ''; return; }
+    const opts = { incremental, decorations: { matchOverviewRuler: '#a3ea2a', activeMatchColorOverviewRuler: '#a3ea2a', matchBackground: '#3b4a6b', activeMatchBackground: '#a3ea2a' } };
+    const ok = back ? active.search.findPrevious(q, opts) : active.search.findNext(q, opts);
+    $('#termfound').textContent = ok ? '' : L().notFound;
+  }
+  $('#termfind').addEventListener('input', () => find(false, true));
+  $('#termfind').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); find(e.shiftKey, false); }
+    if (e.key === 'Escape') closeSearch();
+  });
+  $('#termnext').onclick = () => find(false, false);
+  $('#termprev').onclick = () => find(true, false);
+  $('#termclose').onclick = closeSearch;
+
+  // ---- stan labu ----
   function clock() {
     let text = '';
     if (st.phase === 'running' && st.session) {
@@ -60,14 +161,17 @@ window.LabPane = (() => {
         (pre.built ? '' : `<div class="mut small">${esc(l.firstRun)}</div>`);
       $('#labstart').disabled = !pre.ok;
     }
+    $('#termfind').placeholder = l.find;
+    $('#termprev').title = l.prev; $('#termnext').title = l.next; $('#termclose').title = l.closeFind;
     $('#lablog').hidden = running;
     $('#xterm').hidden = !running;
+    $('#termtabs').hidden = !running;
+    if (!running) { $('#termsearch').hidden = true; if (tabs.length) closeAll(); }
     const lead = st.preparing ? `${l.background}\n\n` : '';
     $('#lablog').textContent = lead + (st.log.length ? st.log.join('\n') : l.hint);
     $('#lablog').scrollTop = 1e9;
     clock();
-    if (running && !connected && visible) connect();
-    if (!running) connected = false;
+    if (running && visible && !tabs.length) makeTab(); else renderTabs();
     listener(st);
   }
 
@@ -94,14 +198,18 @@ window.LabPane = (() => {
   }; });
   lab.onChange(refresh);
   lab.onLog((l) => { st.log.push(l); const el = $('#lablog'); el.textContent += `\n${l}`; el.scrollTop = 1e9; });
-  lab.onTermData((d) => term?.write(d));
-  lab.onTermExit(() => { connected = false; term?.write(`\r\n${L().reconnect}\r\n`); });
-  $('#xterm').addEventListener('click', () => { if (!connected && st.phase === 'running') connect(); });
+  lab.onTermData(({ id, d }) => tabs.find((t) => t.id === id)?.term.write(d));
+  lab.onTermExit((id) => {
+    const tab = tabs.find((t) => t.id === id);
+    if (tab) { tab.connected = false; tab.term.write(`\r\n${L().reconnect}\r\n`); }
+  });
+  new ResizeObserver(resize).observe($('#xterm'));
   setInterval(clock, 1000);
 
   return {
     refresh,
     render,
+    setFont: (n) => setFont(n, false),
     onState(fn) { listener = fn; },
     show(on) { visible = on; if (on) refresh().then(() => setTimeout(resize, 0)); },
   };
