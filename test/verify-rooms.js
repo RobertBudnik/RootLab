@@ -117,6 +117,17 @@ const SOLVE = {
   'logi-centralne.plik': soc('ls /var/log/zdalne/'),
   'logi-centralne.intruz': `${as('intruz', 'true')}; sleep 3; ${soc('grep intruz /var/log/zdalne/*target*.log')}`,
   'logi-centralne.sciezka': `curl -s -o /dev/null ${U}/szukam-sladu; sleep 3; ${soc('grep szukam-sladu /var/log/zdalne/*target*.log')}`,
+  'poczta.program': `pa_talk 25 QUIT`,
+  'poczta.vrfy': `pa_talk 25 'EHLO atak' 'VRFY zmyslony' QUIT`,
+  'poczta.konto': `for u in szef biuro ksiegowosc; do echo "$u: $(pa_talk 25 'EHLO atak' "VRFY $u" QUIT | grep -E '^(252|550)')"; done | grep 252 | cut -d: -f1`,
+  'poczta.temat': `pa_talk 110 'USER kursant' 'PASS kursant' 'TOP 2 0' QUIT | grep Subject`,
+  'poczta.flaga': `pa_talk 110 'USER kursant' 'PASS kursant' 'TOP 1 0' QUIT | grep X-Flaga`,
+  'poczta.odpowiedz': `pa_talk 25 'HELO atak' 'MAIL FROM:<kursant@firma.lab>' 'RCPT TO:<flagi@firma.lab>' DATA 'Subject: test' '' 'hej' . QUIT >/dev/null; n=$(pa_talk 110 'USER kursant' 'PASS kursant' STAT QUIT | grep -oP '^.OK \\K[0-9]+'); pa_talk 110 'USER kursant' 'PASS kursant' "RETR $n" QUIT`,
+  'poczta.przekaz': `pa_talk 25 'HELO atak' 'MAIL FROM:<kursant@firma.lab>' 'RCPT TO:<ktos@example.com>' QUIT | grep -o '^554'`,
+  'poczta.nadawca': 'echo nie',
+  'poczta.ip': `pa_talk 110 'USER kursant' 'PASS kursant' 'TOP 3 0' QUIT | grep Received`,
+  'poczta.domena': `pa_talk 110 'USER kursant' 'PASS kursant' 'TOP 3 0' QUIT | grep Return-Path`,
+  'poczta.odpowiedz-do': `pa_talk 110 'USER kursant' 'PASS kursant' 'TOP 3 0' QUIT | grep Reply-To`,
   'logi-centralne.hydra': `${as('anna', 'true')}; sleep 3; ${soc("grep 'Accepted' /var/log/zdalne/*target*.log | grep anna")}`,
   'wykryj-skan.adres': soc("grep -oE 'SRC=[^ ]+ .*DPT=[0-9]+' sprawy/zapora.log | awk '{print $1, $NF}' | sort -u | awk '{print $1}' | uniq -c | sort -n | tail -1"),
   'wykryj-skan.porty': soc("grep 'SRC=198.51.100.66 ' sprawy/zapora.log | grep -o 'DPT=[0-9]*' | sort -u | wc -l"),
@@ -156,6 +167,10 @@ ssh_as() {
 ssh_soc() {
   printf '#!/bin/sh\necho analityk\n' > asks; chmod +x asks
   SSH_ASKPASS=$PWD/asks SSH_ASKPASS_REQUIRE=force ssh -q -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null analityk@${SOC} "$1" </dev/null
+}
+pa_talk() {
+  local port=$1; shift
+  { sleep 1; for l in "$@"; do printf '%s\r\n' "$l"; sleep 0.4; done; sleep 1; } | nc -w 3 ${IP} $port
 }
 dvwa_login() {
   rm -f /tmp/j; t=$(curl -s -c /tmp/j http://${IP}/login.php | grep -oP "user_token. value=.\\K[0-9a-f]+")

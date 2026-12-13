@@ -12,7 +12,7 @@ const MAP = [
     modules: [
       [{ pl: 'Linux', en: 'Linux' }, ['linux', 'linux-procesy', 'linux-bash']],
       [{ pl: 'Sieci', en: 'Networking' }, ['siec', 'ruch', 'dns', 'tcp-udp']],
-      [{ pl: 'Internet i strony', en: 'The web' }, ['http', 'przegladarka']],
+      [{ pl: 'Internet i strony', en: 'The web' }, ['http', 'przegladarka', 'poczta']],
       [{ pl: 'Kryptografia od podstaw', en: 'Cryptography basics' }, ['krypto', 'tls']],
     ],
   },
@@ -22,7 +22,7 @@ const MAP = [
     desc: { pl: 'Rozpoznanie, usługi, aplikacje webowe, hasła i eskalacja uprawnień. Na końcu raport z testu.', en: 'Recon, services, web apps, passwords and privilege escalation, ending with a test report.' },
     skills: { pl: ['Skanowanie i rozpoznanie usług', 'Podatności aplikacji webowych', 'Łamanie słabych haseł', 'Eskalacja uprawnień w Linuksie', 'Raport z testu'], en: ['Scanning and service recon', 'Web application vulnerabilities', 'Cracking weak passwords', 'Linux privilege escalation', 'Writing a test report'] },
     modules: [
-      [{ pl: 'Rozpoznanie', en: 'Recon' }, ['nmap', 'ftp', 'smb', soon('poczta', 'Usługi pocztowe: SMTP i POP3', 'Mail services: SMTP and POP3')]],
+      [{ pl: 'Rozpoznanie', en: 'Recon' }, ['nmap', 'ftp', 'smb']],
       [{ pl: 'Metasploit', en: 'Metasploit' }, ['msf', soon('msf-sesje', 'Metasploit: sesje i moduły pomocnicze', 'Metasploit: sessions and auxiliary modules')]],
       [{ pl: 'Aplikacje webowe', en: 'Web applications' }, ['http', 'enum', 'sesje', 'pliki', 'sqli', 'dvwa', soon('xss', 'XSS: skrypt w cudzej stronie', 'XSS: a script in someone else’s page'), soon('upload', 'Wysyłanie plików bez kontroli', 'Unchecked file uploads')]],
       [{ pl: 'Hasła', en: 'Passwords' }, ['john', 'hydra', soon('wordlisty', 'Listy słów i reguły', 'Wordlists and rules')]],

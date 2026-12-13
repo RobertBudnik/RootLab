@@ -219,6 +219,23 @@ srv.socket = ctx.wrap_socket(srv.socket, server_side=True)
 srv.serve_forever()
 PY2
 usluga pa-udp udp.py
+
+# --- Podstawy: poczta (SMTP 25, POP3 110, tylko lokalnie dla firma.lab) ---
+cat > /etc/systemd/system/pa-poczta.service <<'UNIT'
+[Unit]
+Description=Pentest Academy poczta (SMTP i POP3)
+After=network.target
+[Service]
+User=paweb
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+StateDirectory=pa-poczta
+ExecStart=/usr/bin/python3 /opt/pa-web/poczta.py
+Restart=always
+MemoryMax=200M
+[Install]
+WantedBy=multi-user.target
+UNIT
+systemctl enable --now pa-poczta.service
 usluga pa-tls tls.py
 
 # --- Nagrany ruch z jawnym hasłem (do analizy) ---

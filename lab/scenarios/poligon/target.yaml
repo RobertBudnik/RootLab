@@ -70,6 +70,9 @@ provision:
   path: /opt/pa-web/netcat.py
   file: netcat.py
 - mode: data
+  path: /opt/pa-web/poczta.py
+  file: poczta.py
+- mode: data
   path: /opt/pa-setup.sh
   file: setup.sh
 - mode: data

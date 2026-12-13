@@ -65,7 +65,7 @@ tcpdump -r &lt;plik&gt; -nn</pre>`, [
         ['sn', 'Która opcja nmap wykrywa żywe hosty bez skanowania portów?', '-sn', 'Pomoc nmapa ma sekcję o wykrywaniu hostów. Szukaj „ping scan”.'],
       ]],
       ['Porty i wersje', `<p>Domyślnie nmap skanuje 1000 najpopularniejszych portów. Opcja <code>-p-</code> obejmuje wszystkie 65535, <code>-p</code> z numerem wybrane, a <code>-sV</code> rozpoznaje wersje usług.</p>`, [
-        ['ile', 'Przeskanuj wszystkie porty celu. Ile portów TCP jest otwartych?', '10', 'Domyślny skan sprawdza tylko 1000 portów. Każ nmapowi sprawdzić wszystkie.'],
+        ['ile', 'Przeskanuj wszystkie porty celu. Ile portów TCP jest otwartych?', '12', 'Domyślny skan sprawdza tylko 1000 portów. Każ nmapowi sprawdzić wszystkie.'],
         ['ftp', 'Jaki program obsługuje FTP (port 21)?', 'vsftpd', 'Wykrywanie wersji usług na jednym porcie.'],
         ['wysoki', 'Usługa na najwyższym porcie przedstawia się flagą. Jaką?', 'PA{skanuj_wszystkie_porty}', 'Domyślny skan jej nie pokaże. Najpierw wszystkie porty, potem połącz się z najwyższym netcatem.'],
       ]],
@@ -220,7 +220,7 @@ sqlmap -u '&lt;adres z parametrem&gt;' --batch --dump -T &lt;tabela&gt;</pre>`, 
   ],
 },
 {
-  id: 'podstawy-2', tier: 'zero', title: 'Podstawy: rozszerzenie', icon: '🧭', desc: 'Procesy, skrypty, DNS, TCP i UDP, HTTP w przeglądarce oraz TLS.',
+  id: 'podstawy-2', tier: 'zero', title: 'Podstawy: rozszerzenie', icon: '🧭', desc: 'Procesy, skrypty, DNS, TCP i UDP, HTTP w przeglądarce, TLS i poczta.',
   rooms: [
     room('linux-procesy', 'Linux: procesy i usługi', 1, 30, [
       ['Procesy', `<p>Każdy uruchomiony program to <b>proces</b>. Ma numer (PID), właściciela i polecenie, którym go uruchomiono, razem z argumentami. Argumenty widzi każdy użytkownik systemu, więc nie wolno w nich trzymać haseł.</p><pre>ps aux
@@ -307,6 +307,37 @@ openssl s_client -connect &lt;adres&gt;:&lt;port&gt;</pre>`, [
         ['cn', 'Na jaką nazwę (CN) wystawiono certyfikat?', 'sklep.firma.lab', 'Wypisz podmiot (subject) certyfikatu.'],
         ['ou', 'Pole OU certyfikatu zawiera flagę. Podaj ją.', 'PA{certyfikat_mowi_kim_jestem}', 'Ten sam podmiot, pole OU.'],
         ['samo', 'Czy certyfikat jest samopodpisany? (tak/nie)', ['tak', 'yes'], 'Porównaj podmiot (subject) z wystawcą (issuer).'],
+      ]],
+    ]),
+    room('poczta', 'Poczta: SMTP i POP3', 1, 35, [
+      ['Jak podróżuje list', `<p>E-mail to kilka prostych protokołów tekstowych. <b>SMTP</b> (port 25) przyjmuje i przekazuje listy. <b>POP3</b> (port 110) pozwala pobrać listy ze skrzynki. Serwer odpowiada na każde polecenie liczbą: 2xx znaczy sukces, 3xx „mów dalej”, 5xx błąd.</p><p>Cel ma serwer poczty dla domeny <code>firma.lab</code> (w pokoju o DNS widziałeś jej rekord MX). Połącz się z nim ręcznie i pisz polecenia jak w rozmowie:</p><pre>nc &lt;adres&gt; &lt;port&gt;
+EHLO &lt;twoja nazwa&gt;
+VRFY &lt;konto&gt;
+QUIT</pre>`, [
+        ['program', 'Jak nazywa się program serwera poczty? Przedstawia się w pierwszej linii.', 'KowalskiMail', 'Połącz się z portem SMTP i przeczytaj powitanie, zanim cokolwiek wpiszesz.'],
+        ['vrfy', 'Polecenie VRFY sprawdza, czy konto istnieje. Jaki kod dostajesz dla konta, którego NIE ma?', '550', 'Zapytaj o dowolne zmyślone konto.'],
+        ['konto', 'Które z kont: szef, biuro, ksiegowosc istnieje?', 'biuro', 'Sprawdź każde po kolei i porównaj kody odpowiedzi.'],
+      ]],
+      ['Odbierz pocztę', `<p>Skrzynka kursanta (konto <code>kursant</code>, hasło <code>kursant</code>) czeka na porcie POP3. Po zalogowaniu <code>LIST</code> pokazuje numery listów, <code>RETR</code> wypisuje cały list, a <code>TOP &lt;numer&gt; 0</code> same nagłówki.</p><pre>USER &lt;konto&gt;
+PASS &lt;hasło&gt;
+LIST
+RETR &lt;numer&gt;</pre><p>Każdy list ma <b>nagłówki</b> (Od, Do, Temat, Data i wiele innych), potem pustą linię i treść.</p>`, [
+        ['temat', 'Jaki temat ma drugi list w skrzynce?', 'Spotkanie w czwartek', 'Linia Subject w nagłówkach listu numer 2.'],
+        ['flaga', 'W nagłówkach pierwszego listu ukryto flagę. Podaj ją.', 'PA{naglowki_tez_sa_listem}', 'Przeczytaj wszystkie nagłówki listu numer 1, nie tylko treść.'],
+      ]],
+      ['Wyślij list ręcznie', `<p>Teraz wyślij list sam, poleceniami SMTP, w tej kolejności: przywitanie, nadawca, odbiorca, treść. Treść zaczyna <code>DATA</code>, a kończy linia z samą kropką.</p><pre>HELO &lt;nazwa&gt;
+MAIL FROM:&lt;nadawca&gt;
+RCPT TO:&lt;odbiorca&gt;
+DATA
+.</pre><p>Na adres <code>flagi@firma.lab</code> działa automat: jeśli nadawcą jest <code>kursant@firma.lab</code>, odpisuje na Twoją skrzynkę.</p>`, [
+        ['odpowiedz', 'Wyślij list do flagi@firma.lab jako kursant@firma.lab, potem odbierz odpowiedź przez POP3. Jaka flaga w niej jest?', 'PA{wyslales_list_recznie}', 'Odpowiedź automatu trafia na koniec skrzynki. Zaloguj się do POP3 od nowa, żeby ją zobaczyć.'],
+        ['przekaz', 'Spróbuj podać odbiorcę spoza firma.lab. Jakim kodem serwer odmawia?', '554', 'Ten sam początek rozmowy, tylko inny adres w poleceniu odbiorcy.'],
+        ['nadawca', 'Czy serwer sprawdził, że naprawdę jesteś tym, kogo wpisałeś w MAIL FROM? (tak/nie)', ['nie', 'no'], 'Zastanów się, czy podawałeś gdziekolwiek hasło przy wysyłaniu.'],
+      ]],
+      ['Fałszywy nadawca', `<p>Skoro SMTP nie sprawdza nadawcy, pole <b>From</b> może być dowolne. Dlatego oszuści podszywają się pod znane adresy. Prawdę zdradzają inne nagłówki: <b>Received</b> (skąd list naprawdę przyszedł), <b>Return-Path</b> (adres z polecenia MAIL FROM) i <b>Reply-To</b> (gdzie trafi odpowiedź).</p><p>Trzeci list w skrzynce udaje dział IT. Przeczytaj jego nagłówki.</p>`, [
+        ['ip', 'Z jakiego adresu IP list naprawdę przyszedł?', '198.51.100.99', 'Adres w nawiasach kwadratowych w nagłówku Received.'],
+        ['domena', 'Z jakiej domeny pochodzi adres w Return-Path?', 'tani-hosting.example', 'Część adresu po znaku @ w nagłówku Return-Path.'],
+        ['odpowiedz-do', 'Na jaki adres trafiłaby Twoja odpowiedź?', 'pomoc-it@kowalski-wsparcie.example', 'Nagłówek Reply-To ma pierwszeństwo przed From.'],
       ]],
     ]),
   ],
