@@ -1,0 +1,17 @@
+{
+  "name": "pentest-academy",
+  "version": "1.0.0",
+  "description": "Od zera do pentestera - interaktywna nauka cyberbezpieczeństwa",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --mac"
+  },
+  "devDependencies": { "electron": "^33.0.0", "electron-builder": "^25.0.0" },
+  "build": {
+    "appId": "pl.pentestacademy.app",
+    "productName": "Pentest Academy",
+    "mac": { "category": "public.app-category.education", "target": ["dmg"] },
+    "files": ["main.js", "src/**/*"]
+  }
+}

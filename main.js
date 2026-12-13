@@ -1,0 +1,14 @@
+const { app, BrowserWindow, shell } = require('electron');
+const path = require('path');
+function create() {
+  const win = new BrowserWindow({
+    width: 1280, height: 820, minWidth: 980, minHeight: 640,
+    titleBarStyle: 'hiddenInset', backgroundColor: '#0b0f14',
+    webPreferences: { contextIsolation: true, sandbox: true }
+  });
+  win.loadFile(path.join(__dirname, 'src', 'index.html'));
+  win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
+}
+app.whenReady().then(create);
+app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
+app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) create(); });
