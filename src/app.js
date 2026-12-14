@@ -96,6 +96,7 @@ function shell() {
   $('#auth').hidden = !!profile;
   $('#app').hidden = !profile;
   if (!profile) { LabPane.show(false); return; }
+  themeIcon();
   $('#cstreak').textContent = `🔥 ${t().days(profile.streak)}`;
   $('#cxp').textContent = `⭐ ${profile.xp} XP`;
   $('#avatar').textContent = profile.name[0].toUpperCase();
@@ -608,6 +609,18 @@ document.addEventListener('keydown', (e) => {
 });
 $$('#top nav button').forEach((b) => { b.onclick = () => VIEWS[b.dataset.view](); });
 $('#avatar').onclick = showProfile;
+// Szybka zmiana motywu: przełącza na przeciwny do tego, który widać. „Jak system” zostaje w ustawieniach.
+const dark = matchMedia('(prefers-color-scheme: dark)');
+const themeIcon = () => {
+  const b = $('#themebtn');
+  b.textContent = dark.matches ? '☀️' : '🌙';
+  b.title = b.ariaLabel = dark.matches ? t().toLight : t().toDark;
+};
+dark.addEventListener('change', themeIcon);
+$('#themebtn').onclick = async () => {
+  apply(await lab.setSettings({ theme: dark.matches ? 'light' : 'dark' }));
+  if (view === 'settings') showSettings();
+};
 $('#labbadge').onclick = () => openRoom(roomId || nextRoom()?.id || rooms()[0].id);
 $$('[data-tier]').forEach((b) => { b.onclick = () => {
   tier = b.dataset.tier;
