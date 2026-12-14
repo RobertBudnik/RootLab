@@ -30,11 +30,23 @@ Aplikacja sprawdza te warunki sama i mówi, czego brakuje.
 
 ## Instalacja
 
-1. Pobierz plik `.dmg` z [najnowszego wydania](https://github.com/RobertBudnik/try_hack_me_for_beginners/releases/latest).
-2. Przeciągnij RootLab do Aplikacji.
-3. Aplikacja nie jest podpisana certyfikatem Apple, więc za pierwszym razem kliknij ją prawym przyciskiem i wybierz „Otwórz” (albo: Ustawienia systemowe → Prywatność i ochrona → „Otwórz mimo to”).
+Najprościej jednym poleceniem w Terminalu. Pobiera najnowsze wydanie z GitHuba, sprawdza jego sumę SHA-256, instaluje RootLab w Aplikacjach i uruchamia go:
 
-Przy pierwszym starcie RootLab pobiera [Limę](https://lima-vm.io) i w tle buduje maszyny bazowe. Zależnie od łącza trwa to od kilkunastu do kilkudziesięciu minut, a w tym czasie możesz już czytać pokoje. Potem lab startuje w kilkanaście sekund. O nowej wersji aplikacja informuje sama.
+```bash
+curl -fsSL https://raw.githubusercontent.com/RobertBudnik/try_hack_me_for_beginners/main/skrypty/instaluj.sh | bash
+```
+
+Tak zainstalowany RootLab otwiera się od razu, bez wchodzenia w Ustawienia systemowe. Aplikacja nie jest podpisana certyfikatem Apple, ale macOS pyta o zgodę tylko przy plikach pobranych przeglądarką.
+
+Możesz też pobrać plik `.dmg` z [najnowszego wydania](https://github.com/RobertBudnik/try_hack_me_for_beginners/releases/latest) i przeciągnąć RootLab do Aplikacji. Wtedy za pierwszym razem trzeba zezwolić na uruchomienie: Ustawienia systemowe → Prywatność i ochrona → „Otwórz mimo to”.
+
+Przy pierwszym starcie RootLab pobiera [Limę](https://lima-vm.io) i w tle buduje maszyny bazowe. Zależnie od łącza trwa to od kilkunastu do kilkudziesięciu minut, a w tym czasie możesz już czytać pokoje. Potem lab startuje w kilkanaście sekund.
+
+## Aktualizacje
+
+RootLab sprawdza GitHuba przy starcie i co 6 godzin. Gdy jest nowsza wersja, u góry okna pojawia się pasek z przyciskiem „Zaktualizuj”. Aplikacja pobiera wtedy nową wersję, sprawdza jej sumę SHA-256 podaną przez GitHuba, a po kliknięciu „Uruchom ponownie” podmienia się i startuje od nowa. Jeśli nie klikniesz, aktualizacja zainstaluje się przy najbliższym zamknięciu programu. Nie trzeba niczego zezwalać w Ustawieniach systemowych.
+
+Przy uruchomieniu z obrazu `.dmg` albo spoza zapisywalnego folderu przycisk otwiera stronę wydania, a nową wersję instaluje polecenie z sekcji Instalacja.
 
 ## Ze źródeł
 

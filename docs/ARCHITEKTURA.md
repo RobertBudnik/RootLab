@@ -50,6 +50,7 @@ flowchart LR
 | `src/labpane.js` | panel labu i terminal z kartami |
 | `src/i18n.js` | teksty interfejsu po polsku i angielsku |
 | `lab/ipc.js` | obsługa kanałów IPC, terminal, przypomnienie, sprzątanie przy wyjściu |
+| `lab/updater.js` | sprawdzanie, pobieranie i instalacja nowej wersji z GitHuba |
 | `lab/orchestrator.js` | cykl życia maszyn: Lima, bazy, kopie, sesja, SOC |
 | `lab/store.js` | konta, odpowiedzi, XP, seria, statystyki, notatki |
 | `lab/content.js` | treść pokoi: teoria, pytania, odpowiedzi, podpowiedzi |
@@ -224,4 +225,13 @@ npm run dist
 
 Pliki z `lab/scenarios/` są rozpakowywane poza archiwum `app.asar` (`asarUnpack`), bo `limactl` czyta je bezpośrednio z dysku. Tak samo `node-pty`, który ma natywny moduł.
 
-Wydania są na GitHubie jako plik `.dmg` dla `arm64`. Aplikacja przy starcie pyta API GitHuba o najnowsze wydanie, porównuje numery wersji jako liczby i pokazuje pasek z informacją o aktualizacji. Nic nie pobiera sama.
+Wydania są na GitHubie jako `.dmg` i `.zip` dla `arm64` (`npm run wydanie` wysyła oba). Aktualizacją zajmuje się `lab/updater.js`:
+
+1. Przy starcie i co 6 godzin aplikacja pyta API GitHuba o najnowsze wydanie i porównuje numery wersji jako liczby.
+2. Jeśli aplikacja jest zainstalowana w zapisywalnym folderze (nie z obrazu `.dmg` i nie z ukrytej kopii App Translocation), pasek ma przycisk „Zaktualizuj”. W przeciwnym razie otwiera stronę wydania.
+3. „Zaktualizuj” pobiera `RootLab-<wersja>-arm64-mac.zip`, porównuje jego SHA-256 z polem `digest` zwracanym przez GitHuba, rozpakowuje go (`ditto`) i sprawdza identyfikator, wersję i podpis (`codesign --verify`) nowej aplikacji.
+4. Przy zamknięciu programu osobny proces czeka, aż RootLab się zamknie, podmienia `RootLab.app` (przy błędzie przywraca starą) i, jeśli kliknięto „Uruchom ponownie”, otwiera nową wersję.
+
+Aplikacja nie jest podpisana certyfikatem Apple. macOS pyta o zgodę („Otwórz mimo to”) tylko przy plikach ze znacznikiem kwarantanny, który dodaje przeglądarka. Pliki pobrane przez samą aplikację i przez `curl` w `skrypty/instaluj.sh` go nie mają, więc aktualizacja i instalacja z Terminala nie wymagają zezwolenia w Ustawieniach systemowych.
+
+Do testów źródło wydań można podmienić zmienną `ROOTLAB_RELEASES_URL` (np. lokalny serwer z plikiem JSON w formacie API GitHuba). Wtedy plik .zip musi pochodzić z tego samego adresu.

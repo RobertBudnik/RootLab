@@ -40,6 +40,9 @@ window.I18N = {
     changePass: 'Zmień hasło', oldPass: 'Obecne hasło', newPass: 'Nowe hasło', saved: 'Zapisano.',
     deleteAccount: 'Usuń konto', deleteConfirm: 'Usunąć konto i wszystkie postępy? Tego nie da się cofnąć.', logout: 'Wyloguj',
     version: (v) => `RootLab ${v}`, update: (v) => `Jest nowa wersja ${v}.`, download: 'Pobierz',
+    updateNow: 'Zaktualizuj', updating: (v, p) => `Pobieram wersję ${v}: ${p}%`, restart: 'Uruchom ponownie',
+    updateReady: (v) => `Wersja ${v} jest gotowa. Zainstaluje się po ponownym uruchomieniu RootLab.`,
+    updateFail: 'Nie udało się pobrać aktualizacji. Możesz pobrać ją ręcznie.',
     errors: {
       nickFormat: 'Nick: 3-20 znaków (litery, cyfry, _ i -).', passShort: 'Hasło musi mieć co najmniej 6 znaków.',
       nickTaken: 'Taki nick już istnieje.', badLogin: 'Zły nick lub hasło.', badPass: 'Złe hasło.', badBackup: 'To nie jest plik z kopią postępów RootLab.',
@@ -134,6 +137,9 @@ window.I18N = {
     changePass: 'Change password', oldPass: 'Current password', newPass: 'New password', saved: 'Saved.',
     deleteAccount: 'Delete account', deleteConfirm: 'Delete your account and all progress? This cannot be undone.', logout: 'Sign out',
     version: (v) => `RootLab ${v}`, update: (v) => `Version ${v} is available.`, download: 'Download',
+    updateNow: 'Update', updating: (v, p) => `Downloading version ${v}: ${p}%`, restart: 'Restart',
+    updateReady: (v) => `Version ${v} is ready. It installs when RootLab restarts.`,
+    updateFail: 'The update could not be downloaded. You can download it manually.',
     errors: {
       nickFormat: 'Nickname: 3-20 characters (letters, digits, _ and -).', passShort: 'The password needs at least 6 characters.',
       nickTaken: 'That nickname is taken.', badLogin: 'Wrong nickname or password.', badPass: 'Wrong password.', badBackup: 'This is not a RootLab progress backup.',
