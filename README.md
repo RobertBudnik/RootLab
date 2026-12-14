@@ -38,21 +38,20 @@ Przy pierwszym starcie RootLab pobiera [Limę](https://lima-vm.io) i w tle buduj
 
 ## Ze źródeł
 
-Potrzebny Node.js 22.12 lub nowszy.
+Mac przygotowuje jedno polecenie. Instaluje to, czego brakuje (narzędzia Xcode, Homebrew, Node.js 22.12+, GitHub CLI), loguje do GitHuba, pobiera repozytorium, jeśli masz tylko rozpakowany ZIP, i instaluje zależności:
 
 ```bash
-npm install
+bash skrypty/przygotuj-maca.sh
 ```
 
-```bash
-npm start
-```
+Potem w folderze repozytorium:
 
-Plik `.dmg` do dystrybucji:
-
-```bash
-npm run dist
-```
+| Polecenie | Co robi |
+|---|---|
+| `npm start` | uruchamia RootLab ze źródeł |
+| `npm run aktualizuj` | pobiera najnowsze zmiany z GitHuba i zależności |
+| `npm run wydanie` | buduje `.dmg` i publikuje wydanie na GitHubie z wersją z `package.json` |
+| `npm run dist` | tylko buduje `.dmg` do folderu `dist/` |
 
 Lab da się też obsłużyć bez okna aplikacji:
 
