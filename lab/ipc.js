@@ -1,6 +1,6 @@
 'use strict';
 // Most między orkiestratorem a oknem: IPC, terminal (node-pty), zadania, sprzątanie przy wyjściu.
-const { app, ipcMain, dialog, powerMonitor, shell, nativeTheme, clipboard, Menu, BrowserWindow } = require('electron');
+const { app, ipcMain, dialog, powerMonitor, shell, nativeTheme, clipboard, Menu, BrowserWindow, Notification } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const pty = require('node-pty');
@@ -10,6 +10,7 @@ const { Settings } = require('./settings');
 const { UNLOCK_SHARE } = require('./map');
 const placement = require('./placement');
 const badges = require('./badges');
+const reminder = require('./reminder');
 
 const RELEASES = 'https://api.github.com/repos/RobertBudnik/try_hack_me_for_beginners/releases/latest';
 const newer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
@@ -27,6 +28,11 @@ module.exports = function registerLab() {
     nativeTheme.themeSource = settings.data.theme;
   };
   applySettings();
+  // Kliknięcie w przypomnienie: pokaż okno (na macOS mogło zostać zamknięte).
+  reminder.start({ store, settings, Notification, onClick: () => {
+    const w = BrowserWindow.getAllWindows()[0];
+    if (w) { if (w.isMinimized()) w.restore(); w.show(); w.focus(); } else app.emit('activate');
+  } });
   const terms = new Map(); // id karty -> proces terminala
   let logLines = [];
 

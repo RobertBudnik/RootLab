@@ -244,4 +244,4 @@ class Store {
   }
 }
 
-module.exports = { Store, TASKS, streak, stats };
+module.exports = { Store, TASKS, streak, stats, day, activeDays };

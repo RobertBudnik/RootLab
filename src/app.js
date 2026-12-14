@@ -511,6 +511,7 @@ async function showSettings() {
       <h3>${x.theme}</h3>${choice('theme', Object.entries(x.themes))}
       <h3>${x.textSize}</h3>${choice('textScale', [100, 115, 130].map((n) => [n, `${n}%`]))}
       <h3>${x.contrast}</h3>${choice('contrast', [[false, x.off], [true, x.on]])}
+      <h3>${x.reminder}</h3>${choice('reminder', [[0, x.reminderOff], ...[19, 20, 21].map((h) => [h, `${h}:00`])])}<p class="mut small">${x.reminderHint}</p>
       <h3>${x.session}</h3>${choice('sessionHours', [1, 2, 4].map((h) => [h, x.hours(h)]))}
       <h3>${x.termFont}</h3>${choice('termFont', [11, 13, 15, 17, 20].map((n) => [n, `${n} px`]))}<p class="mut small">${x.termFontHint}</p>
       <h3>${x.disk}</h3><p class="mut" id="disk">${x.diskCounting}</p>
