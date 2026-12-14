@@ -495,6 +495,22 @@ ioc &lt;plik&gt;</pre>`, [
         ['wyciek', 'Jaki plik z danymi wyciekł? Tę informację trzeba przekazać dalej, np. właścicielom danych.', ['klienci.csv', '/srv/kopie/klienci.csv'], 'Odkodowana wiadomość z pokoju o ruchu DNS.'],
       ]],
     ])),
+    soc(room('raport-incydent', 'Raport z incydentu', 3, 45, [
+      ['Po co raport', `<p>Incydent kończy się <b>raportem</b>. Czytają go różne osoby: zarząd chce wiedzieć, co się stało i ile to kosztuje, technicy chcą szczegółów, a prawnicy muszą wiedzieć, czyje dane wyciekły. Dlatego raport ma stałe części:</p><ul><li><b>Podsumowanie</b>: kilka zdań dla zarządu, bez żargonu.</li><li><b>Oś czasu</b>: zdarzenia po kolei, z datami.</li><li><b>Wskaźniki (IOC)</b>: ślady atakującego.</li><li><b>Wpływ</b>: co przejęto i co wyciekło.</li><li><b>Działania</b>: co zrobiono w czasie incydentu.</li><li><b>Rekomendacje</b>: co poprawić.</li></ul><p>Raport opiera się tylko na faktach z dowodów. Przypuszczenia oznacza się jako przypuszczenia.</p>`, [
+        ['odbiorca', 'Dla kogo jest przede wszystkim podsumowanie na początku raportu? (jedno słowo)', ['zarząd', 'zarzad', 'zarządu', 'kierownictwo', 'management'], 'Kto nie ma czasu czytać szczegółów technicznych, a podejmuje decyzje?'],
+        ['data', 'Którego dnia doszło do włamania? (RRRR-MM-DD)', '2026-12-03', 'Data udanego logowania atakującego w sprawy/auth.log.'],
+      ]],
+      ['Napisz raport', `<p>Opisz sprawę web01 na podstawie wszystkiego, co znalazłeś w pokojach ścieżki SOC: logów, kopii serwera, nagrania ruchu i listy IOC. Szablon leży na serwerze SOC w <code>raport/szablon.md</code>. Skopiuj go pod własną nazwą, uzupełnij każdą sekcję i sprawdź narzędziem <code>raport</code>. Narzędzie powie, której sekcji lub którego faktu brakuje, ale nie podpowie treści.</p><pre>cp &lt;szablon&gt; &lt;twój plik&gt;
+nano &lt;twój plik&gt;
+raport &lt;twój plik&gt;</pre>`, [
+        ['flaga', 'Podaj flagę za kompletny raport.', 'PA{raport_domyka_sprawe}', 'Opisz: kiedy, skąd, na jakie konto i jak wszedł atakujący, co zostawił, co wyniósł i którędy. Fakty znajdziesz w poprzednich pokojach.'],
+      ]],
+      ['Rekomendacje', `<p>Dobra rekomendacja usuwa przyczynę, a nie tylko skutek. Usunięcie konta serwis2 sprząta po tym ataku, ale nie powstrzyma następnego.</p>`, [
+        ['przyczyna', 'Jaka była główna przyczyna włamania? (dwa słowa)', ['słabe hasło', 'slabe haslo', 'słabe hasła', 'weak password'], 'Atakujący zgadł hasło konta backup. O tym koncie pisał też Jan w swoich notatkach.'],
+        ['ssh', 'Jak powinno odbywać się logowanie SSH, żeby zgadywanie haseł przestało działać? Logowanie tylko… (jedno słowo)', ['kluczem', 'kluczami', 'klucz', 'klucze'], 'Zamiast hasła w sshd można wymagać czegoś, czego nie da się zgadnąć.'],
+        ['monitoring', 'Która technika z pokoju o regułach wykryłaby ten atak na czas? (dwa słowa)', ['reguła wykrywania', 'reguly wykrywania', 'reguła wykrywania zgadywania haseł', 'reguły wykrywania', 'regula wykrywania'], 'Narzędzie z pokoju o regułach zgłasza alarm przy wielu nieudanych logowaniach z jednego adresu.'],
+      ]],
+    ])),
   ],
 },
 {

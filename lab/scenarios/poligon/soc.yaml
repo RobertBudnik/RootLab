@@ -83,6 +83,10 @@ provision:
   path: /usr/local/bin/ioc
   permissions: "755"
   file: soc-ioc.py
+- mode: data
+  path: /usr/local/bin/raport
+  permissions: "755"
+  file: soc-raport.py
 - mode: system
   script: |
     #!/bin/bash

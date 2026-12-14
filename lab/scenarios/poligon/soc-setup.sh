@@ -39,6 +39,30 @@ licz: linie
 prog: 1000
 REG
 chown analityk:analityk /home/analityk/reguly/przyklad.reg
+# Szablon raportu z incydentu.
+install -d -o analityk -g analityk /home/analityk/raport
+cat > /home/analityk/raport/szablon.md <<'MD'
+# Raport z incydentu: serwer web01
+
+## Podsumowanie
+<!-- 3-4 zdania dla zarządu: co się stało, kiedy, jakie skutki. Bez żargonu. -->
+
+## Oś czasu
+<!-- Zdarzenia po kolei, z datą i godziną. -->
+
+## Wskaźniki (IOC)
+<!-- Adresy, domeny, pliki, konta, klucze atakującego. -->
+
+## Wpływ
+<!-- Co atakujący przejął, co wyniósł, kogo to dotyczy. -->
+
+## Działania
+<!-- Co zrobiono: powstrzymanie, usunięcie, odzyskiwanie. -->
+
+## Rekomendacje
+<!-- Co poprawić, żeby to się nie powtórzyło. -->
+MD
+chown analityk:analityk /home/analityk/raport/szablon.md
 # Dowody do pokoi forensics.
 install -d -o analityk -g analityk /home/analityk/dowody
 python3 /opt/pa-soc-dowody.py /home/analityk/dowody

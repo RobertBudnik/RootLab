@@ -39,7 +39,7 @@ const MAP = [
       [{ pl: 'Logi', en: 'Logs' }, ['logi-linux', 'logi-www', 'logi-centralne']],
       [{ pl: 'Wykrywanie', en: 'Detection' }, ['wykryj-skan', 'wykryj-hasla', 'reguly']],
       [{ pl: 'Ruch sieciowy', en: 'Network traffic' }, ['ruch', 'pcap', 'dns-ruch']],
-      [{ pl: 'Reagowanie', en: 'Response' }, ['incydent', soon('raport-incydent', 'Raport z incydentu', 'The incident report')]],
+      [{ pl: 'Reagowanie', en: 'Response' }, ['incydent', 'raport-incydent']],
     ],
   },
   {

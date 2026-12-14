@@ -10,6 +10,9 @@ DOMAIN = 'firma.lab'
 BOX = '/var/lib/pa-poczta'
 USERS = {'kursant': 'kursant', 'admin': None, 'biuro': None, 'flagi': None}
 lock = threading.Lock()
+# Flagi poza f-stringami: Lima czyta dołączane pliki jak szablony i nie lubi podwójnych klamer.
+FLAGA_ODPOWIEDZ = 'PA{wyslales_list_recznie}'
+FLAGA_NAGLOWEK = 'PA{naglowki_tez_sa_listem}'
 
 
 def deliver(user, text):
@@ -108,7 +111,7 @@ class SMTP(Line):
                     deliver(u, text)
                     if u == 'flagi' and local(sender) == 'kursant':
                         deliver('kursant', f'From: Automat flag <flagi@{DOMAIN}>\nTo: <{sender}>\nSubject: Odp: list dotarl\n'
-                                f'Date: {formatdate(localtime=True)}\n\nDotarl Twoj list wyslany recznie. PA{{wyslales_list_recznie}}\n')
+                                f'Date: {formatdate(localtime=True)}\n\nDotarl Twoj list wyslany recznie. {FLAGA_ODPOWIEDZ}\n')
                 self.send('250 OK, list przyjęty')
                 sender, rcpts = None, []
             elif cmd == 'RSET':
@@ -197,7 +200,7 @@ From: Administrator <admin@{DOMAIN}>
 To: kursant@{DOMAIN}
 Subject: Witaj w poczcie firmowej
 Date: Mon, 7 Dec 2026 08:00:12 +0100
-X-Flaga: PA{{naglowki_tez_sa_listem}}
+X-Flaga: {FLAGA_NAGLOWEK}
 
 Czesc! To Twoja skrzynka. Kazdy list ma naglowki (u gory) i tresc (po pustej linii).
 ''')
