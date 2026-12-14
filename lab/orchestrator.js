@@ -298,6 +298,7 @@ class Lab extends EventEmitter {
     this.checkCancel();
     const targetIp = await this.verify();
     await this.shell(lab('attacker'), 'touch ~/.hushlogin'); // bez angielskiego banera w terminalu
+    await this.attackerTools();
     const prev = this.readSession();
     const session = prev?.expiresAt > Date.now() ? { ...prev, targetIp } : { startedAt: Date.now(), expiresAt: Date.now() + this.sessionMs, targetIp };
     this.writeSession(session);
@@ -305,6 +306,15 @@ class Lab extends EventEmitter {
     this.setPhase('running');
     this.log(this.m('ready', Math.round((Date.now() - t0) / 1000), targetIp));
     return session;
+  }
+
+  // Narzędzia kursu na maszynie atakującej. Kopiowane przy każdym starcie, żeby nie przebudowywać
+  // obrazu z narzędziami Kali (kilka GB) dla jednego skryptu.
+  async attackerTools() {
+    const name = lab('attacker');
+    await this.limactl(['copy', path.join(this.scenarioDir, 'raport-testu.py'), `${name}:/tmp/raport-testu.py`], { quiet: true });
+    await this.shell(name, 'sudo install -m 755 /tmp/raport-testu.py /usr/local/bin/raport-testu && rm -f /tmp/raport-testu.py'
+      + ' && mkdir -p ~/raport && raport-testu --szablon > ~/raport/szablon.md');
   }
 
   // Serwer SOC: dokładany do działającego labu. Pierwszy raz buduje bazę (kilka minut).

@@ -217,6 +217,26 @@ sqlmap -u '&lt;adres z parametrem&gt;' --batch --dump -T &lt;tabela&gt;</pre>`, 
         ['flaga', 'Spraw, by skrypt udostępnił ci /root/flaga_cron.txt.', 'PA{cron_wykonal_moj_skrypt}', 'Skrypt uruchamia root, a Ty możesz go edytować. Dopisz skopiowanie flagi tam, gdzie ją przeczytasz, i poczekaj minutę.'],
       ]],
     ]),
+    room('raport', 'Raport z testu penetracyjnego', 3, 50, [
+      ['Po co raport', `<p>Klient płaci za test, ale dostaje <b>raport</b>. To jedyny trwały wynik całej pracy. Jeśli ustalenia są źle opisane, nikt ich nie naprawi, a następny tester znajdzie to samo.</p><p>Test zaczyna się jednak wcześniej, od <b>zakresu</b>: klient na piśmie określa, co wolno atakować, kiedy i jakimi metodami. Bez tej zgody ten sam skan jest przestępstwem. Raport zaczyna się od przypomnienia zakresu, żeby było jasne, czego nie sprawdzano.</p><p>Stałe części raportu:</p><ul><li><b>Podsumowanie dla zarządu</b>: kilka zdań bez żargonu.</li><li><b>Zakres i zasady</b>: co, kiedy i na czyje zlecenie.</li><li><b>Metodyka</b>: etapy testu.</li><li><b>Ustalenia</b>: każda słabość osobno.</li><li><b>Rekomendacje</b>: kolejność napraw.</li></ul>`, [
+        ['zgoda', 'Czego potrzebujesz od właściciela systemu, zanim zaczniesz test? (jedno słowo)', ['zgody', 'zgoda', 'zgodę', 'pisemnej zgody', 'pisemna zgoda', 'pisemną zgodę', 'upoważnienia', 'upoważnienie', 'umowy', 'umowa', 'permission', 'authorization'], 'Bez tego skanowanie cudzego serwera jest przestępstwem.'],
+        ['zakres', 'Jak nazywa się część raportu, która mówi, co wolno było testować? (jedno słowo)', ['zakres', 'zakres i zasady', 'scope'], 'Ta sama nazwa pada w opisie powyżej.'],
+      ]],
+      ['Ocena ryzyka', `<p>Ustalenia mają różną wagę. Klient musi wiedzieć, co naprawić najpierw, dlatego każde dostaje <b>poziom ryzyka</b>: krytyczny, wysoki, średni, niski albo informacyjny. Ryzyko zależy od dwóch rzeczy: jak łatwo słabość wykorzystać (prawdopodobieństwo) i co atakujący dzięki niej zyska.</p><p>Często używa się też liczbowej skali od 0 do 10 z publicznego standardu oceny podatności. Liczba ułatwia porównanie, ale ostatecznie liczy się sytuacja klienta: ta sama słabość na serwerze testowym i na serwerze z danymi klientów to dwa różne ryzyka.</p><p>Ustalenia układa się od najpoważniejszego.</p>`, [
+        ['wplyw', 'Ryzyko to połączenie prawdopodobieństwa i… czego? (jedno słowo)', ['wpływu', 'wpływ', 'wplyw', 'wplywu', 'skutku', 'skutków', 'skutki', 'impact'], 'Co atakujący zyska, a firma straci, jeśli słabość zostanie wykorzystana.'],
+        ['cvss', 'Jak nazywa się ten standard liczbowej oceny podatności? (skrót)', 'CVSS', 'Common Vulnerability Scoring System.'],
+        ['najwyzszy', 'Jaki poziom ryzyka dasz słabości, która pozwala komuś z zewnątrz zostać rootem? (jedno słowo)', ['krytyczny', 'krytyczne', 'critical'], 'Najwyższy poziom na skali z opisu powyżej.'],
+      ]],
+      ['Jedno ustalenie', `<p>Każde ustalenie ma te same pola:</p><ul><li><b>Poziom</b>: ryzyko z poprzedniej części.</li><li><b>Opis</b>: na czym polega problem i co umożliwia.</li><li><b>Dowód</b>: kroki, po których administrator sam zobaczy problem.</li><li><b>Rekomendacja</b>: jak usunąć <i>przyczynę</i>, a nie tylko skutek.</li></ul><p>Raport trafia do wielu osób i bywa przesyłany dalej. Dlatego zdobytych haseł nie wpisuje się w całości: zostawia się kilka pierwszych znaków, a resztę zastępuje gwiazdkami. Administrator i tak musi je zmienić.</p>`, [
+        ['dowod', 'Które pole ustalenia pozwala administratorowi samodzielnie odtworzyć problem? (jedno słowo)', ['dowód', 'dowod', 'kroki', 'proof'], 'To pole zawiera kroki do powtórzenia.'],
+        ['maska', 'Co robisz z hasłami w raporcie, zanim go wyślesz? (jedno słowo)', ['maskuję', 'maskuje', 'maskować', 'maskowac', 'zamaskować', 'zamaskowac', 'maskuję je', 'zamaskuj', 'maskowanie', 'ukrywam', 'cenzuruję', 'mask'], 'Zostawiasz kilka znaków, resztę zastępujesz gwiazdkami.'],
+      ]],
+      ['Napisz raport', `<p>Opisz wszystko, co znalazłeś na celu w ścieżce Pentester: od usług dostępnych bez hasła, przez podatności aplikacji webowych i słabe hasła, po zdobycie roota. Szablon jest na maszynie atakującej w katalogu <code>raport</code>. Skopiuj go pod własną nazwą, uzupełnij i sprawdź narzędziem <code>raport-testu</code>. Narzędzie wskaże brakujące sekcje, niekompletne ustalenia, złą kolejność i niezamaskowane hasła, ale nie podpowie treści.</p><pre>cp &lt;szablon&gt; &lt;twój plik&gt;
+nano &lt;twój plik&gt;
+raport-testu &lt;twój plik&gt;</pre>`, [
+        ['flaga', 'Podaj flagę za raport gotowy do wysłania klientowi.', 'PA{raport_zamyka_test}', 'Potrzeba co najmniej sześciu ustaleń, każde z poziomem, dowodem i rekomendacją, ułożonych od najpoważniejszego. Narzędzie wypisuje, czego jeszcze brakuje.'],
+      ]],
+    ]),
   ],
 },
 {

@@ -11,6 +11,59 @@ const W = '/usr/share/wordlists/dirb/common.txt';
 const U = `http://${IP}:8000`;
 const soc = (cmd) => `ssh_soc ${JSON.stringify(cmd).replace(/\$/g, '\\$')}`;
 const as = (user, cmd) => `ssh_as ${user} ${JSON.stringify(cmd).replace(/\$/g, '\\$')}`;
+// Kompletny raport z testu: sześć ustaleń od najpoważniejszego, hasła zamaskowane.
+const PENTEST_REPORT = `# Raport z testu penetracyjnego: firma.lab
+
+## Podsumowanie dla zarządu
+Test wykazał, że osoba z zewnątrz może przejąć pełną kontrolę nad serwerem. Najpierw trzeba zmienić hasła i wyłączyć anonimowe usługi.
+
+## Zakres i zasady
+Serwer firma.lab w sieci laboratorium, wszystkie porty TCP, na zlecenie firmy Kowalski.
+
+## Metodyka
+Rozpoznanie nmapem, analiza usług, próby wykorzystania podatności, eskalacja uprawnień.
+
+## Ustalenia
+
+### Eskalacja uprawnień do roota przez sudo, SUID i cron
+Poziom: krytyczny
+Opis: konto stazysta może uruchomić find jako root, program koder ma bit SUID, a cron uruchamia zapisywalny skrypt.
+Dowód: sudo -l pokazuje /usr/bin/find; find -exec daje powłokę roota.
+Rekomendacja: usunąć wpis sudo, bit SUID i prawo zapisu do skryptu.
+
+### Command injection w DVWA
+Poziom: krytyczny
+Opis: pole adresu IP przekazuje tekst do powłoki.
+Dowód: wpisanie ; cat /var/www/flag.txt zwraca plik.
+Rekomendacja: nie przekazywać danych użytkownika do powłoki.
+
+### SQL injection w logowaniu
+Poziom: wysoki
+Opis: formularz /login skleja zapytanie SQL z danymi użytkownika.
+Dowód: sqlmap wyciąga tabelę sekrety.
+Rekomendacja: zapytania parametryzowane.
+
+### Słabe hasła i hasła jawnym tekstem
+Poziom: wysoki
+Opis: hydra odgadła hasło anny (sun******), john złamał hasło marka. Notatka na FTP zawiera hasło SSH: Sta*********.
+Dowód: hydra -l anna -P rockyou.txt ssh://cel
+Rekomendacja: polityka haseł i blokada po nieudanych próbach.
+
+### Path traversal i IDOR w panelu
+Poziom: wysoki
+Opis: parametr pliku przyjmuje ../, a profil innego użytkownika otwiera się po zmianie id. Ciasteczko z rolą da się podmienić.
+Dowód: ?plik=../../etc/passwd
+Rekomendacja: sprawdzać uprawnienia po stronie serwera.
+
+### Anonimowy FTP i SMB bez hasła
+Poziom: średni
+Opis: logowanie anonymous na FTP działa (anonimowy dostęp), udział SMB publiczny nie wymaga hasła.
+Dowód: ftp cel, użytkownik anonymous.
+Rekomendacja: wyłączyć dostęp anonimowy.
+
+## Rekomendacje
+Najpierw eskalacja i command injection, potem hasła.
+`;
 const SOLVE = {
   'linux.kto': as('kursant', 'whoami'),
   'linux.ukryty': as('kursant', 'cat .ukryta_flaga'),
@@ -175,6 +228,14 @@ const SOLVE = {
   'incydent.konto': 'echo serwis2',
   'incydent.zapora': 'echo 203.0.113.45',
   'incydent.wyciek': 'echo klienci.csv',
+  'raport.zgoda': 'echo pisemnej zgody',
+  'raport.zakres': 'echo zakres',
+  'raport.wplyw': 'echo wpływu',
+  'raport.cvss': 'echo CVSS',
+  'raport.najwyzszy': 'echo krytyczny',
+  'raport.dowod': 'echo dowód',
+  'raport.maska': 'echo maskuję',
+  'raport.flaga': `test -s ~/raport/szablon.md && raport-testu ~/raport/szablon.md | head -1; echo ${Buffer.from(PENTEST_REPORT).toString('base64')} | base64 -d > /tmp/rt.md; raport-testu /tmp/rt.md`,
   'raport-incydent.odbiorca': 'echo zarząd',
   'raport-incydent.data': soc("grep 'Accepted password' sprawy/auth.log | grep 203.0.113.45; echo 2026-12-03"),
   'raport-incydent.flaga': soc("cp raport/szablon.md /tmp/r.md; sed -i 's/^<!--.*-->$//' /tmp/r.md; sed -i '/^## Podsumowanie/a 2026-12-03 atakujacy z 203.0.113.45 zgadl haslo konta backup, zalozyl serwis2, cron i klucz w authorized_keys, wyniosl klienci.csv przez DNS.' /tmp/r.md; for h in 'Oś czasu' 'Wskaźniki' 'Wpływ' 'Działania' 'Rekomendacje'; do sed -i \"/^## $h/a tresc\" /tmp/r.md; done; raport /tmp/r.md"),
