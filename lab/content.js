@@ -61,7 +61,7 @@ tcpdump -r &lt;plik&gt; -nn</pre>`, [
   id: 'rozpoznanie', tier: 'zero', title: 'Rozpoznanie i usługi', icon: '📡', desc: 'Znajdź otwarte porty i wyciągnij z usług to, co zostawiono bez ochrony.',
   rooms: [
     room('nmap', 'Nmap: skanowanie portów', 1, 20, [
-      ['Co tu działa?', `<p>Atak zaczyna się od pytania: co tu w ogóle działa? <b>Nmap</b> sprawdza porty i rozpoznaje usługi. Umie też tylko sprawdzić, które hosty w sieci żyją.</p><pre>nmap [opcje] &lt;adres lub sieć&gt;</pre>`, [
+      ['Co tu działa?', `<p>Atak zaczyna się od pytania: co tu w ogóle działa? <b>Nmap</b> sprawdza porty i rozpoznaje usługi. Umie też tylko sprawdzić, które hosty w sieci żyją.</p><p>Nmap jest na <b>maszynie atakującej</b>, czyli w terminalu po prawej. Jeśli jesteś zalogowany na celu przez SSH, najpierw wróć poleceniem <code>exit</code>.</p><pre>nmap [opcje] &lt;adres lub sieć&gt;</pre>`, [
         ['sn', 'Która opcja nmap wykrywa żywe hosty bez skanowania portów?', '-sn', 'Pomoc nmapa ma sekcję o wykrywaniu hostów. Szukaj „ping scan”.'],
       ]],
       ['Porty i wersje', `<p>Domyślnie nmap skanuje 1000 najpopularniejszych portów. Opcja <code>-p-</code> obejmuje wszystkie 65535, <code>-p</code> z numerem wybrane, a <code>-sV</code> rozpoznaje wersje usług.</p>`, [
@@ -296,9 +296,9 @@ grep -w &lt;usługa&gt; /etc/services</pre>`, [
       ['TCP', `<p><b>TCP</b> najpierw nawiązuje połączenie w trzech krokach (SYN, odpowiedź, ACK), pilnuje kolejności i powtarza zgubione pakiety. Używają go HTTP, SSH, FTP.</p>`, [
         ['handshake', 'Jaki pakiet wraca od serwera po SYN w trzystopniowym uzgadnianiu TCP?', ['SYN-ACK', 'SYN/ACK', 'SYNACK', 'SYN ACK', 'SYN,ACK'], 'Serwer potwierdza (ACK) i sam też wysyła SYN.'],
       ]],
-      ['UDP', `<p><b>UDP</b> nie nawiązuje połączenia: wysyła datagram i nie sprawdza, czy dotarł. Jest szybki i prosty, używają go DNS i gry. Przez to skanowanie UDP jest wolniejsze i wymaga uprawnień roota.</p><pre>sudo nmap -sU -p &lt;zakres&gt; &lt;adres&gt;
+      ['UDP', `<p><b>UDP</b> nie nawiązuje połączenia: wysyła datagram i nie sprawdza, czy dotarł. Jest szybki i prosty, używają go DNS i gry. Przez to skanowanie UDP jest wolniejsze i wymaga uprawnień roota. Na maszynie atakującej <code>sudo</code> nie pyta o hasło.</p><pre>sudo nmap -sU -p &lt;zakres&gt; &lt;adres&gt;
 nc -u &lt;adres&gt; &lt;port&gt;</pre>`, [
-        ['port', 'Który port UDP z zakresu 4030-4050 jest otwarty na celu?', '4040', 'Skan UDP tylko tego zakresu. Bez sudo nmap odmówi.'],
+        ['port', 'Który port UDP z zakresu 4030-4050 jest otwarty na celu?', '4040', 'Skan UDP tylko tego zakresu, z maszyny atakującej. Bez sudo nmap odmówi.'],
         ['flaga', 'Usługa na tym porcie odpowiada na jedno słowo. Wyślij „hej” i podaj flagę.', 'PA{udp_bez_polaczenia}', 'netcat w trybie UDP. Wpisz słowo i naciśnij Enter.'],
         ['naglowek', 'Ile bajtów ma nagłówek UDP?', '8', 'Cztery pola po 2 bajty: port źródłowy, docelowy, długość, suma kontrolna.'],
       ]],
@@ -320,7 +320,7 @@ curl -X &lt;METODA&gt; &lt;adres&gt;</pre>`, [
     room('tls', 'Szyfrowanie i certyfikaty TLS', 1, 30, [
       ['Szyfrowane połączenie', `<p><b>TLS</b> szyfruje połączenie (to „S” w HTTPS). Na początku serwer pokazuje <b>certyfikat</b>: kto to jest (podmiot), kto to potwierdza (wystawca) i do kiedy. Na celu działa sklep po HTTPS na nietypowym porcie.</p><pre>nmap -p &lt;zakres&gt; &lt;adres&gt;
 openssl s_client -connect &lt;adres&gt;:&lt;port&gt;</pre>`, [
-        ['port', 'Na którym porcie z zakresu 8400-8500 działa sklep po HTTPS?', '8443', 'Zwykły skan TCP tylko tego zakresu.'],
+        ['port', 'Na którym porcie z zakresu 8400-8500 działa sklep po HTTPS?', '8443', 'Zwykły skan TCP tylko tego zakresu, z maszyny atakującej.'],
         ['wersja', 'Jaką wersję TLS wynegocjowało połączenie?', ['TLSv1.3', 'TLS 1.3', '1.3'], 's_client wypisuje protokół w podsumowaniu połączenia.'],
       ]],
       ['Certyfikat', `<p>Pola certyfikatu: <b>CN</b> (nazwa serwera), <b>O</b> (organizacja), <b>OU</b> (dział). Certyfikat <b>samopodpisany</b> ma tego samego wystawcę co podmiot, więc przeglądarka mu nie ufa.</p><pre>openssl s_client -connect &lt;adres&gt;:&lt;port&gt; | openssl x509 -noout -subject -issuer</pre>`, [
