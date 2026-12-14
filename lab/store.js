@@ -63,6 +63,8 @@ function stats(u, now = new Date()) {
   };
 }
 
+const NOTE_MAX = 20000;
+
 class Store {
   constructor(dir) {
     this.file = path.join(dir, 'konta.json');
@@ -126,6 +128,11 @@ class Store {
       if (!full || u.solved[id] || !Number.isFinite(s?.at)) continue;
       u.solved[id] = { xp: s.xp === full / 2 ? full / 2 : full, at: Math.min(s.at, Date.now()) };
     }
+    // Notatki z kopii tylko tam, gdzie konto jeszcze żadnej nie ma.
+    u.notes ||= {};
+    for (const [id, n] of Object.entries(data.notes && typeof data.notes === 'object' ? data.notes : {})) {
+      if (ROOMS.has(id) && !u.notes[id] && typeof n?.text === 'string' && n.text.trim()) u.notes[id] = { text: n.text.slice(0, NOTE_MAX), at: Number.isFinite(n.at) ? n.at : Date.now() };
+    }
     this.save();
   }
 
@@ -153,6 +160,17 @@ class Store {
 
   onboarded() { if (this.user) { this.user.onboarded = true; this.save(); } }
 
+  // Własne notatki kursanta przy pokoju. Pusty tekst usuwa notatkę.
+  note(roomId, text) {
+    const u = this.user;
+    if (!u || !ROOMS.has(roomId)) throw new Error('badRoom');
+    const t = String(text ?? '').slice(0, NOTE_MAX);
+    u.notes ||= {};
+    if (t.trim()) u.notes[roomId] = { text: t, at: Date.now() };
+    else delete u.notes[roomId];
+    this.save();
+  }
+
   profile() {
     const u = this.user;
     if (!u) return null;
@@ -161,6 +179,7 @@ class Store {
     return {
       name: u.name, xp, streak: streak(u), week: week(u), tier: u.tier || 'zero',
       rank: rankOf(xp), rankXp: RANKS[rankOf(xp)], onboarded: !!u.onboarded, stats: stats(u), skipped: u.skipped || [],
+      notes: Object.fromEntries(Object.entries(u.notes || {}).filter(([id]) => ROOMS.has(id))),
       badges: badges.earned(u, { rooms: ROOMS, paths: MAP_PATHS, streak: streak(u), xp }),
       next: next > 0 ? { xp: RANKS[next], rank: next } : null,
       solved: Object.keys(u.solved).filter((id) => TASKS.has(id)),
@@ -221,7 +240,7 @@ class Store {
   // Do przyszłej strony z rankingiem: bez hasła i soli.
   exportData() {
     const u = this.user;
-    return u && { format: 'pentest-academy-profil', version: 1, name: u.name, createdAt: u.createdAt, xp: xpOf(u), solved: u.solved, hints: Object.keys(u.hints) };
+    return u && { format: 'pentest-academy-profil', version: 1, name: u.name, createdAt: u.createdAt, xp: xpOf(u), solved: u.solved, hints: Object.keys(u.hints), notes: u.notes || {} };
   }
 }
 

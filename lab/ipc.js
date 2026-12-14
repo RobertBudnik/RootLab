@@ -64,6 +64,8 @@ module.exports = function registerLab() {
     return { ...result, ...account() };
   });
   ipcMain.handle('user:onboarded', () => attempt(() => store.onboarded()));
+  // Bez zwracania całego konta: okno zapisuje w trakcie pisania i nie powinno się przerysować.
+  ipcMain.handle('user:note', (_e, roomId, text) => { try { store.note(roomId, text); return { ok: true }; } catch (e) { return { error: e.message }; } });
   ipcMain.handle('user:import', async () => {
     const { canceled, filePaths } = await dialog.showOpenDialog({ filters: [{ name: 'JSON', extensions: ['json'] }], properties: ['openFile'] });
     if (canceled) return account();

@@ -107,6 +107,7 @@ function shell() {
 }
 
 function page(name, html) {
+  flushNote();
   view = name;
   $('#page').innerHTML = html;
   $('#page').scrollTop = 0;
@@ -152,7 +153,7 @@ function quickStats() {
 
 // Szukanie bez polskich znaków i wielkości liter: „łamanie” znajdzie „lamanie”.
 const fold = (s) => String(s).toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/ł/g, 'l');
-const roomText = (r) => fold([r.title, ...r.sections.map((s) => s.title), ...r.tasks.map((q) => q.question), pathOf(r.id)?.title || ''].join(' '));
+const roomText = (r) => fold([r.title, ...r.sections.map((s) => s.title), ...r.tasks.map((q) => q.question), pathOf(r.id)?.title || '', profile.notes?.[r.id]?.text || ''].join(' '));
 
 function searchResults() {
   const x = t(), q = fold(filter.q.trim());
@@ -160,6 +161,7 @@ function searchResults() {
     const n = done(r.tasks), all = r.tasks.length;
     if (filter.mode === 'todo' && n === all) return false;
     if (filter.mode === 'done' && n < all) return false;
+    if (filter.mode === 'notes' && !profile.notes?.[r.id]) return false;
     return !q || q.split(/\s+/).every((w) => roomText(r).includes(w));
   });
   if (!list.length) return `<p class="mut">${x.searchNone}</p>`;
@@ -199,7 +201,7 @@ function showLearn() {
     })() : `<div class="panel">${x.allDone}</div>`}
     ${quickStats()}
     <div class="searchbar"><input class="fi" id="search" type="search" placeholder="${x.searchPh}" value="${esc(filter.q)}" autocomplete="off" spellcheck="false">
-      <div class="seg">${['all', 'todo', 'done'].map((m) => `<button type="button" data-mode="${m}">${x.modes[m]}</button>`).join('')}</div></div>
+      <div class="seg">${['all', 'todo', 'done', 'notes'].map((m) => `<button type="button" data-mode="${m}">${x.modes[m]}</button>`).join('')}</div></div>
     <p class="mut small keyhint">${x.keysHint}</p>
     <div id="results" hidden></div>
     <div id="roadmapblock"><div class="listhead"><h1>${x.roadmap}</h1></div><p class="mut">${x.roadmapSub}</p>
@@ -287,6 +289,26 @@ function socNote(r) {
   return `<div class="panel socnote"><p>${x.socIntro}</p><button class="btn" id="socstart">${x.socStart}</button></div>`;
 }
 
+// Notatki: zapis chwilę po ostatnim naciśnięciu klawisza, a od razu przy wyjściu z pokoju.
+let notePending = null, noteTimer = null;
+async function flushNote() {
+  clearTimeout(noteTimer);
+  const job = notePending;
+  notePending = null;
+  if (!job) return;
+  const res = await lab.note(job.room, job.text);
+  if (res?.error) { if ($('#notestate')) $('#notestate').textContent = t().noteError; return; }
+  profile.notes ||= {};
+  if (job.text.trim()) profile.notes[job.room] = { text: job.text, at: Date.now() }; else delete profile.notes[job.room];
+  const st = $('#notestate');
+  if (st && roomId === job.room) st.textContent = t().noteSaved(new Date().toLocaleTimeString(settings.lang, { hour: '2-digit', minute: '2-digit' }));
+}
+function notesPanel(r) {
+  const x = t(), n = profile.notes?.[r.id];
+  return `<section class="panel notes"><div class="noteshead"><b>📝 ${x.notesTitle}</b><span class="mut small" id="notestate">${n ? x.noteSaved(new Date(n.at).toLocaleString(settings.lang, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })) : x.notesEmpty}</span></div>
+    <textarea class="fi" id="notetext" spellcheck="false" maxlength="20000" placeholder="${esc(x.notesPh)}">${esc(n?.text || '')}</textarea></section>`;
+}
+
 function roomPane() {
   const x = t(), r = rooms().find((y) => y.id === roomId), p = pathOf(roomId);
   const fill = (s) => s.replaceAll('{IP}', ip || x.targetPlaceholder).replaceAll('{SOC}', socIp || x.socPlaceholder);
@@ -297,6 +319,8 @@ function roomPane() {
     if (input) { typed[c.dataset.task] = input.value; errors[c.dataset.task] = c.querySelector('.err').textContent; }
   });
   const scroll = $('#roompane').scrollTop;
+  const ta = $('#notetext'), keep = ta && ta.dataset.room === roomId
+    ? { text: ta.value, focus: document.activeElement === ta, a: ta.selectionStart, b: ta.selectionEnd, state: $('#notestate').textContent } : null;
 
   $('#roomhead').innerHTML = `<div class="grow"><div class="crumbs"><button class="link" id="back">${x.paths}</button> › <button class="link" id="backpath">${esc(p.title)}</button></div>
       <h2>${esc(r.title)}</h2></div>
@@ -310,7 +334,19 @@ function roomPane() {
     return `<section class="acc ${open ? 'open' : ''}"><button class="acchead" data-section="${i}" aria-expanded="${open}">
       <b>${x.task} ${i + 1} · ${esc(s.title)}</b><span class="${all ? 'accent' : 'mut'} small">${all ? `${x.taskDone} ` : `${done(s.tasks)}/${s.tasks.length} `}${open ? '⌃' : '⌄'}</span></button>
       <div class="accbody" ${open ? '' : 'hidden'}><div class="theory">${fill(s.text)}</div>${body}</div></section>`;
-  }).join('') + (done(r.tasks) === r.tasks.length ? finished(r) : '');
+  }).join('') + notesPanel(r) + (done(r.tasks) === r.tasks.length ? finished(r) : '');
+  const note$ = $('#notetext');
+  note$.dataset.room = roomId;
+  if (keep) {
+    note$.value = keep.text; $('#notestate').textContent = keep.state;
+    if (keep.focus) { note$.focus({ preventScroll: true }); note$.setSelectionRange(keep.a, keep.b); }
+  }
+  note$.oninput = () => {
+    notePending = { room: note$.dataset.room, text: note$.value };
+    $('#notestate').textContent = t().noteTyping;
+    clearTimeout(noteTimer); noteTimer = setTimeout(flushNote, 700);
+  };
+  note$.onblur = flushNote;
   if ($('#socstart')) $('#socstart').onclick = () => { socBusy = true; roomPane(); lab.soc().then(() => LabPane.refresh()); };
   $('#roompane').scrollTop = scroll;
 
@@ -366,6 +402,7 @@ function finished(r) {
 }
 
 function openRoom(id) {
+  flushNote();
   view = 'room'; roomId = id;
   const r = rooms().find((y) => y.id === id);
   const first = r.sections.findIndex((s) => done(s.tasks) < s.tasks.length);
@@ -439,13 +476,22 @@ function profileHero() {
       <div><b>${profile.badges.length}</b><span class="mut small">${x.badgesWord}</span></div></div></div>`;
 }
 
+// Wszystkie notatki konta, od najnowszej; kliknięcie otwiera pokój.
+function notesList() {
+  const x = t(), list = Object.entries(profile.notes || {}).map(([id, n]) => [rooms().find((r) => r.id === id), n]).filter(([r]) => r).sort((a, b) => b[1].at - a[1].at);
+  if (!list.length) return '';
+  return `<div class="panel"><h2>📝 ${x.notesTitle}</h2><div class="list">${list.map(([r, n]) => `<button class="roomrow" data-room="${r.id}" ${pc(pathOf(r.id))}>
+    <span class="num">${look(pathOf(r.id))[1]}</span><span class="grow"><b>${esc(r.title)}</b><span class="mut small notesnip">${esc(n.text.trim().split('\n')[0].slice(0, 140))}</span></span>
+    <span class="mut small">${new Date(n.at).toLocaleDateString(settings.lang, { day: 'numeric', month: 'short' })}</span></button>`).join('')}</div></div>`;
+}
+
 function showProfile() {
   const x = t();
   page('profile', `${profileHero()}${badgesPanel()}<div class="two">${progressCard(true)}
     <div class="panel"><h2>${x.account}</h2><p class="mut">${x.solvedCount(profile.solved.length)} ${x.localOnly}</p>
       <p class="row"><button class="btn" id="export">${x.exportBtn}</button><button class="ghost" id="import">${x.importBtn}</button></p>
       <p class="mut small">${x.backupNote}</p><div class="err" id="perr"></div>
-      <p><button class="ghost" id="logout">${x.logout}</button></p></div></div>${statsPanel()}`);
+      <p><button class="ghost" id="logout">${x.logout}</button></p></div></div>${notesList()}${statsPanel()}`);
   $('#export').onclick = () => lab.exportProfile();
   $('#import').onclick = async () => {
     const res = await lab.importProfile();

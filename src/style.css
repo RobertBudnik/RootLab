@@ -214,3 +214,9 @@ html[data-contrast=on] .panel,html[data-contrast=on] .card,html[data-contrast=on
 .keyhint{margin:0 0 10px}
 #results{margin-bottom:24px}
 #results .num{font-size:15px}
+
+/* notatki przy pokoju */
+.notes{margin-top:18px}
+.noteshead{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:10px}
+.notes textarea{width:100%;min-height:140px;resize:vertical;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;line-height:1.5;box-sizing:border-box}
+.notesnip{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:60ch;display:block}
