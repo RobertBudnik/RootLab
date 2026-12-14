@@ -577,14 +577,33 @@ function enter() {
   if (!profile.onboarded) tour();
 }
 
+// Pasek nowej wersji. Zainstalowana aplikacja pobiera ją sama i podmienia się po ponownym
+// uruchomieniu; ze źródeł albo z obrazu .dmg przycisk otwiera stronę wydania na GitHubie.
+let updating = null; // wersja, która właśnie się pobiera
 async function checkUpdate() {
+  if (updating) return;
   const u = await lab.checkUpdate();
   if (!u) return;
-  $('#updatetext').textContent = t().update(u.version);
-  $('#updatebtn').textContent = t().download;
-  $('#updatebtn').onclick = () => lab.openRelease(u.url);
-  $('#update').hidden = false;
+  const bar = (text, label, onclick) => {
+    $('#updatetext').textContent = text;
+    $('#updatebtn').hidden = !label;
+    if (label) { $('#updatebtn').textContent = label; $('#updatebtn').onclick = onclick; }
+    $('#update').hidden = false;
+  };
+  const manual = (text) => bar(text, t().download, () => lab.openRelease(u.url));
+  const ready = () => bar(t().updateReady(u.version), t().restart, () => lab.restartUpdate());
+  if (u.ready) return ready();
+  if (!u.install) return manual(t().update(u.version));
+  bar(t().update(u.version), t().updateNow, async () => {
+    updating = u.version;
+    bar(t().updating(u.version, 0));
+    const r = await lab.downloadUpdate();
+    updating = null;
+    if (r.error) manual(t().updateFail); else ready();
+  });
 }
+lab.onUpdateProgress((pct) => { if (updating) $('#updatetext').textContent = t().updating(updating, pct); });
+setInterval(checkUpdate, 6 * 60 * 60 * 1000); // nowe wydanie także bez restartu aplikacji
 
 const VIEWS = { learn: showLearn, rank: showRank, profile: showProfile, settings: showSettings };
 

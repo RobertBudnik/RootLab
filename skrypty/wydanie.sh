@@ -31,7 +31,9 @@ krok "Budowanie RootLab $V"
 rm -rf dist
 npm run dist
 DMG="dist/RootLab-$V-arm64.dmg"
-[ -f "$DMG" ] || stop "Nie powstał plik $DMG."
+# Z .zip korzysta aktualizacja w aplikacji i skrypty/instaluj.sh.
+ZIP="dist/RootLab-$V-arm64-mac.zip"
+for f in "$DMG" "$ZIP"; do [ -f "$f" ] || stop "Nie powstał plik $f."; done
 
 krok "Opis wydania"
 PREV=$(gh release view --repo "$REPO" --json tagName --jq .tagName 2>/dev/null || true)
@@ -55,12 +57,20 @@ trap 'rm -f "$NOTES"' EXIT
     git log --no-merges --max-count=10 --format='- %s'
   fi
   echo
-  echo 'Instalacja: pobierz plik .dmg niżej i przeciągnij RootLab do Aplikacji. Za pierwszym razem kliknij aplikację prawym przyciskiem i wybierz „Otwórz”.'
+  echo 'Masz już RootLab? Zaktualizujesz go z samej aplikacji, przyciskiem „Zaktualizuj” u góry okna.'
+  echo
+  echo 'Instalacja bez zezwalania w Ustawieniach systemowych, w Terminalu:'
+  echo
+  echo '```bash'
+  echo "curl -fsSL https://raw.githubusercontent.com/$REPO/main/skrypty/instaluj.sh | bash"
+  echo '```'
+  echo
+  echo 'Albo pobierz plik .dmg niżej i przeciągnij RootLab do Aplikacji. Wtedy za pierwszym razem: Ustawienia systemowe → Prywatność i ochrona → „Otwórz mimo to”.'
 } > "$NOTES"
 cat "$NOTES"
 
 krok "Publikacja na GitHubie"
-gh release create "$TAG" "$DMG" --repo "$REPO" --target main --title "RootLab $V" --notes-file "$NOTES"
+gh release create "$TAG" "$DMG" "$ZIP" --repo "$REPO" --target main --title "RootLab $V" --notes-file "$NOTES"
 echo
 echo "Gotowe: https://github.com/$REPO/releases/tag/$TAG"
 echo "Opis wydania możesz poprawić na tej stronie (Edit)."
