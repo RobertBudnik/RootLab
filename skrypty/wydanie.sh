@@ -45,7 +45,8 @@ trap 'rm -f "$NOTES"' EXIT
     if git merge-base --is-ancestor "$PREV" HEAD; then BASE=$PREV; else
       # Historia main bywała przepisywana, więc tag może wskazywać starą kopię commita: szukaj po tytule.
       subj=$(git log -1 --format=%s "$PREV")
-      BASE=$(git log --format='%H %s' HEAD | awk -v s="$subj" 'substr($0, 42) == s { print $1; exit }')
+      # awk czyta do końca zamiast "exit": inaczej git log dostaje SIGPIPE i pipefail przerywa skrypt.
+      BASE=$(git log --format='%H %s' HEAD | awk -v s="$subj" '!f && substr($0, 42) == s { print $1; f = 1 }')
     fi
   fi
   if [ -n "$BASE" ]; then
