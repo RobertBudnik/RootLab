@@ -1,49 +1,85 @@
-# RootLab (macOS)
-Nauka pentestingu od zera na prawdziwych maszynach, lokalnie i bez subskrypcji. Tylko Maci z Apple Silicon.
+# RootLab
 
-40 pokoi i 203 zadania: Linux (procesy, skrypty bash), sieci (DNS, TCP i UDP), HTTP, TLS, poczta (SMTP i POP3), analiza ruchu, Nmap, FTP, SMB,
-Metasploit, aplikacje webowe, hasła, eskalacja uprawnień, raport z testu penetracyjnego oraz obrona: logi systemowe, logi WWW, centralne zbieranie logów, wykrywanie skanowania i password sprayingu, własne reguły wykrywania, analiza nagrań ruchu i DNS, reagowanie na incydent i raport z incydentu; forensics: kopia serwera i oś czasu, ślady w systemie plików, ukryte dane w plikach. Konta lokalne, XP, rangi, seria dni i ranking na tym komputerze.
+Aplikacja na macOS do nauki testów penetracyjnych i pracy w SOC od zera, po polsku. Każdy pokój ma krótką teorię i zadania, a odpowiedzi zdobywasz na prawdziwych maszynach wirtualnych, które aplikacja sama stawia na Twoim Macu. Bez subskrypcji i bez konta w chmurze.
 
-Mapa drogi z czterema ścieżkami kariery (Podstawy, Junior Pentester, Obrona / SOC, Web i forensics), podzielonymi na moduły;
-pokoje zapowiedziane są oznaczone „wkrótce”. Kto zna podstawy, może je pominąć testem (7 z 8 dobrych odpowiedzi). Terminal z kartami, schowkiem, szukaniem i zmianą czcionki. Statystyki w profilu
-(czas aktywnej pracy, wykres XP, historia). Rozmiar tekstu i wysoki kontrast w Ustawieniach.
+![Pokój z działającym labem: zadania po lewej, terminal maszyny atakującej po prawej](docs/img/pokoj-lab.png)
 
-Interfejs po polsku i angielsku (treść pokoi na razie tylko po polsku). Wcześniej aplikacja nazywała się Pentest Academy;
-konta i maszyny z tamtej wersji działają dalej.
+## Co jest w środku
 
-## Pobranie
+- **40 pokoi i 203 zadania** w czterech ścieżkach: Podstawy, Junior Pentester, Obrona / SOC oraz Web i forensics.
+- **Laboratorium na Twoim Macu.** Maszyna atakująca z narzędziami Kali, cel z celowo podatnymi usługami i serwer SOC z logami. Działają w prywatnej sieci, niewidocznej z sieci domowej.
+- **Ścieżka SOC to jedna sprawa.** Włamanie na serwer web01 badasz od logów, przez nagranie ruchu i dane wynoszone przez DNS, po listę wskaźników włamania i raport.
+- **Narzędzia, które sprawdzają pracę.** Reguły wykrywania, lista IOC, raport z incydentu i raport z testu penetracyjnego są oceniane na maszynach labu. Narzędzie mówi, czego brakuje, ale nie podaje odpowiedzi.
+- **Postęp jak w grze.** XP, sześć rang, seria dni z wieczornym przypomnieniem, 16 odznak, ranking na tym komputerze i test, którym można pominąć Podstawy.
+- **Wygoda.** Wyszukiwarka pokoi, notatki przy każdym pokoju, skróty klawiszowe, jasny i ciemny motyw, większy tekst i wysoki kontrast. Interfejs po polsku i angielsku, treść pokoi po polsku.
 
-Gotowy `.dmg` jest w [wydaniach](https://github.com/RobertBudnik/try_hack_me_for_beginners/releases/latest).
-Aplikacja nie jest podpisana przez Apple, więc przy pierwszym otwarciu macOS ją zablokuje:
-Ustawienia systemowe → Prywatność i ochrona → „Otwórz mimo to”. Aplikacja sama informuje o nowej wersji.
+| Mapa drogi | Pokój SOC | Profil |
+|---|---|---|
+| ![Ekran Nauka z mapą drogi](docs/img/nauka.png) | ![Pokój SOC z sesją SSH na serwerze analityka](docs/img/pokoj-soc.png) | ![Profil z odznakami](docs/img/profil.png) |
 
-## Uruchomienie
+Opis każdego ekranu ze zrzutami: **[przewodnik po ekranach](docs/EKRANY.md)**.
+Jak to działa od środka: **[architektura](docs/ARCHITEKTURA.md)**.
 
-Ze źródeł (Node.js 22.12 lub nowszy): `npm install && npm start`. Instalator: `npm run dist` (`.dmg`, na razie niepodpisany).
+## Wymagania
 
-## Laboratorium
+- Mac z Apple Silicon (M1 lub nowszy) i macOS 13.5 lub nowszy
+- co najmniej 8 GB RAM (z 16 GB jest wygodniej)
+- ok. 20 GB wolnego miejsca i internet przy pierwszym uruchomieniu; potem lab działa offline
 
-Aplikacja sama pobiera [Limę](https://lima-vm.io) i stawia dwie maszyny: atakującą (Debian ARM64 + narzędzia Kali)
-i cel „poligon” (Ubuntu ARM64 z celowo podatnymi usługami). Pokoje obrony dokładają trzecią maszynę, serwer SOC
-(Ubuntu, ok. 4 GB), budowaną przy pierwszym wejściu do takiego pokoju. Cel wysyła na nią swoje logi, więc kursant widzi własne ataki.
+Aplikacja sprawdza te warunki sama i mówi, czego brakuje.
 
-- Pierwsze uruchomienie buduje maszyny bazowe w tle (potrzebny internet i ok. 20 GB wolnego miejsca). Potem lab działa bez internetu.
-- Lab to kopie baz. „Zakończ i usuń” kasuje kopie, bazy zostają. Po zmianie szablonów bazy budują się od nowa.
-- Sesja trwa 1, 2 lub 4 godziny (Ustawienia), można ją przedłużać.
-- Gdy lab się wysypie: „Napraw” uruchamia go od nowa, „Zbuduj od nowa” przebudowuje maszyny. W Ustawieniach widać zajęte miejsce i można usunąć wszystkie maszyny.
-- Sieć `user-v2`, bez bridge i bez przekierowań portów. Firewall w maszynach wypuszcza ruch tylko do podsieci laboratorium.
-  Uczeń ma na maszynie atakującej `sudo`, więc ten firewall chroni przed pomyłką, nie przed celowym obejściem.
-- Strony celu otworzysz w zwykłej przeglądarce: firma `http://127.0.0.1:8000`, DVWA `http://127.0.0.1:8080` (tunel SSH tylko na `127.0.0.1`; gdy port jest zajęty, aplikacja pokaże inny). Są celowo dziurawe, więc na czas labu dostęp do nich ma każdy program na tym Macu; z sieci lokalnej są niedostępne.
+## Instalacja
 
-Bez interfejsu: `node lab/cli.js preflight|start|status|extend|soc|destroy`.
+1. Pobierz plik `.dmg` z [najnowszego wydania](https://github.com/RobertBudnik/try_hack_me_for_beginners/releases/latest).
+2. Przeciągnij RootLab do Aplikacji.
+3. Aplikacja nie jest podpisana certyfikatem Apple, więc za pierwszym razem kliknij ją prawym przyciskiem i wybierz „Otwórz” (albo: Ustawienia systemowe → Prywatność i ochrona → „Otwórz mimo to”).
 
-## Dla autora treści
+Przy pierwszym starcie RootLab pobiera [Limę](https://lima-vm.io) i w tle buduje maszyny bazowe. Zależnie od łącza trwa to od kilkunastu do kilkudziesięciu minut, a w tym czasie możesz już czytać pokoje. Potem lab startuje w kilkanaście sekund. O nowej wersji aplikacja informuje sama.
 
-- Zadania: `lab/content.js`, mapa ścieżek: `lab/map.js`. Cel i serwer SOC: `lab/scenarios/poligon/`.
-- `node test/verify-rooms.js` przy działającym labie sprawdza, że każde zadanie da się rozwiązać.
-- Poprzednia wersja z symulacjami: tag `symulacje-v1`.
+## Ze źródeł
 
-Atakuj wyłącznie maszyny tego laboratorium albo systemy, na które masz pisemną zgodę.
+Potrzebny Node.js 22.12 lub nowszy.
+
+```bash
+npm install
+```
+
+```bash
+npm start
+```
+
+Plik `.dmg` do dystrybucji:
+
+```bash
+npm run dist
+```
+
+Lab da się też obsłużyć bez okna aplikacji:
+
+```bash
+node lab/cli.js preflight
+```
+
+Dostępne polecenia: `preflight`, `start`, `status`, `extend`, `soc`, `destroy`.
+
+## Bezpieczeństwo
+
+- Maszyny działają w sieci `user-v2` Limy, bez mostka do Wi-Fi i bez przekierowań portów. Z sieci lokalnej są niewidoczne.
+- Firewall w każdej maszynie wypuszcza ruch tylko do podsieci laboratorium, więc z labu nie da się zaatakować niczego w internecie. Na maszynie atakującej masz `sudo`, więc ta blokada chroni przed pomyłką, a nie przed celowym obejściem.
+- Strony celu (firma i DVWA) otwierają się w zwykłej przeglądarce przez tunel SSH na `127.0.0.1`. Na czas labu każdy program na tym Macu może się z nimi połączyć.
+- Konta są lokalne, a hasła zapisane jako skrót scrypt. Nic nie trafia na żaden serwer.
+
+Atakuj wyłącznie maszyny tego laboratorium albo systemy, na które masz pisemną zgodę właściciela.
+
+## Dla autorów treści
+
+- Pokoje i zadania: [`lab/content.js`](lab/content.js), mapa ścieżek: [`lab/map.js`](lab/map.js).
+- Maszyny i ich usługi: [`lab/scenarios/poligon/`](lab/scenarios/poligon/).
+- Przy działającym labie `node test/verify-rooms.js` rozwiązuje każde zadanie na żywych maszynach i sprawdza, czy odpowiedź się zgadza.
+
+Szczegóły, w tym jak dodać pokój, są w [architekturze](docs/ARCHITEKTURA.md#jak-dodać-pokój).
+
+Wcześniej aplikacja nazywała się Pentest Academy. Konta i maszyny z tamtej wersji działają dalej. Pierwsza wersja, z symulacjami zamiast maszyn, ma tag `symulacje-v1`.
 
 ## Licencja
 

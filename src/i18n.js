@@ -2,7 +2,10 @@
 window.I18N = {
   pl: {
     pitch: 'Ucz się pentestingu na prawdziwych maszynach',
-    counts: (p, t) => `${p} ścieżek, ${t} zadań i laboratorium na Twoim Macu. Bez subskrypcji.`,
+    counts: (p, t) => {
+      const few = (n) => n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20);
+      return `${p} ${p === 1 ? 'ścieżka' : few(p) ? 'ścieżki' : 'ścieżek'}, ${t} ${t === 1 ? 'zadanie' : few(t) ? 'zadania' : 'zadań'} i laboratorium na Twoim Macu. Bez subskrypcji.`;
+    },
     perks: ['Maszyna atakująca i cel uruchamiane jednym przyciskiem', 'Ataki tylko na własne laboratorium', 'XP, rangi i ranking'],
     nick: 'Nick', password: 'Hasło', passHint: 'min. 6 znaków', yourLevel: 'Twój poziom',
     register: 'Załóż konto', login: 'Zaloguj się', startLearning: 'Zacznij naukę', signIn: 'Zaloguj',
