@@ -7,6 +7,9 @@
   "scripts": {
     "start": "electron .",
     "dist": "electron-builder --mac",
+    "przygotuj": "bash skrypty/przygotuj-maca.sh",
+    "aktualizuj": "git pull --ff-only origin main && npm ci",
+    "wydanie": "bash skrypty/wydanie.sh",
     "postinstall": "chmod +x node_modules/node-pty/prebuilds/darwin-*/spawn-helper"
   },
   "devDependencies": {
