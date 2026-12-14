@@ -44,3 +44,7 @@ Bez interfejsu: `node lab/cli.js preflight|start|status|extend|soc|destroy`.
 - Poprzednia wersja z symulacjami: tag `symulacje-v1`.
 
 Atakuj wyłącznie maszyny tego laboratorium albo systemy, na które masz pisemną zgodę.
+
+## Licencja
+
+GPL-3.0 lub nowsza, pełny tekst w pliku [LICENSE](LICENSE). Możesz używać, zmieniać i rozpowszechniać kod, ale zmienione wersje muszą zostać udostępnione na tej samej licencji.

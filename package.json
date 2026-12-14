@@ -1,6 +1,7 @@
 {
   "name": "rootlab",
   "version": "1.13.0",
+  "license": "GPL-3.0-or-later",
   "description": "RootLab - nauka pentestingu na prawdziwych maszynach, lokalnie",
   "main": "main.js",
   "scripts": {
