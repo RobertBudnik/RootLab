@@ -6,7 +6,8 @@ const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 
 let profile = null, paths = [], unlockShare = 0.8, currentPath = null, settings = { lang: 'pl', theme: 'system', sessionHours: 2 }, version = '';
 let badgeDefs = [];
-let view = 'learn', roomId = null, ip = null, socIp = null, socBusy = false, filter = null, registering = true, tier = 'basic';
+let view = 'learn', roomId = null, ip = null, socIp = null, socBusy = false, registering = true, tier = 'basic';
+let filter = { q: '', mode: 'all' };
 let openSections = new Set();
 window.T = () => I18N[settings.lang] || I18N.pl;
 const t = () => window.T();
@@ -149,6 +150,40 @@ function quickStats() {
     <div><span class="qi">🏁</span><span><b>${fin}/${all.length}</b><span class="mut small">${x.roomsDone}</span></span></div></div>`;
 }
 
+// Szukanie bez polskich znaków i wielkości liter: „łamanie” znajdzie „lamanie”.
+const fold = (s) => String(s).toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/ł/g, 'l');
+const roomText = (r) => fold([r.title, ...r.sections.map((s) => s.title), ...r.tasks.map((q) => q.question), pathOf(r.id)?.title || ''].join(' '));
+
+function searchResults() {
+  const x = t(), q = fold(filter.q.trim());
+  const list = rooms().filter((r) => {
+    const n = done(r.tasks), all = r.tasks.length;
+    if (filter.mode === 'todo' && n === all) return false;
+    if (filter.mode === 'done' && n < all) return false;
+    return !q || q.split(/\s+/).every((w) => roomText(r).includes(w));
+  });
+  if (!list.length) return `<p class="mut">${x.searchNone}</p>`;
+  return `<div class="list">${list.map((r) => {
+    const p = pathOf(r.id), lock = locked(p), n = done(r.tasks), ok = n === r.tasks.length;
+    return `<button class="roomrow" data-room="${r.id}" ${lock ? 'disabled' : ''} ${pc(p)}>
+      <span class="num ${ok ? 'ok' : ''}">${ok ? '✓' : look(p)[1]}</span>
+      <span class="grow"><b>${esc(r.title)}${r.machine === 'soc' ? ' <span class="chip">🛡️ SOC</span>' : ''}</b>
+        <span class="mut small">${esc(p.title)} · ${x.roomMeta(r.minutes, n, r.tasks.length)}${lock ? ` · 🔒 ${esc(x.lockShort(lock.title))}` : ''}</span></span>
+      <span class="progress">${bar(n, r.tasks.length)}</span></button>`;
+  }).join('')}</div>`;
+}
+
+// Wyniki odświeżane bez przerysowania strony, żeby pole wyszukiwania nie traciło kursora.
+function refreshSearch() {
+  const active = filter.q.trim() || filter.mode !== 'all';
+  $('#results').innerHTML = active ? searchResults() : '';
+  $('#results').hidden = !active;
+  $('#roadmapblock').hidden = !!active;
+  $$('#results [data-room]').forEach((b) => { b.onclick = () => openRoom(b.dataset.room); });
+  $$('[data-mode]').forEach((b) => b.classList.toggle('on', b.dataset.mode === filter.mode));
+  paint();
+}
+
 function showLearn() {
   currentPath = null;
   const x = t(), next = nextRoom();
@@ -163,11 +198,18 @@ function showLearn() {
         <button class="btn big" data-room="${next.id}">${d ? x.continue : x.go} →</button></div>`;
     })() : `<div class="panel">${x.allDone}</div>`}
     ${quickStats()}
-    <div class="listhead"><h1>${x.roadmap}</h1></div><p class="mut">${x.roadmapSub}</p>
+    <div class="searchbar"><input class="fi" id="search" type="search" placeholder="${x.searchPh}" value="${esc(filter.q)}" autocomplete="off" spellcheck="false">
+      <div class="seg">${['all', 'todo', 'done'].map((m) => `<button type="button" data-mode="${m}">${x.modes[m]}</button>`).join('')}</div></div>
+    <p class="mut small keyhint">${x.keysHint}</p>
+    <div id="results" hidden></div>
+    <div id="roadmapblock"><div class="listhead"><h1>${x.roadmap}</h1></div><p class="mut">${x.roadmapSub}</p>
     ${note()}
     <div class="roadmap"><div class="rm-root">${pathNode(root, here === root)}</div>
       <div class="rm-links" aria-hidden="true"><i></i><i></i><i></i></div>
-      <div class="rm-branches">${branches.map((p) => pathNode(p, here === p)).join('')}</div></div>`);
+      <div class="rm-branches">${branches.map((p) => pathNode(p, here === p)).join('')}</div></div></div>`);
+  $('#search').oninput = (e) => { filter.q = e.target.value; refreshSearch(); };
+  $$('[data-mode]').forEach((b) => { b.onclick = () => { filter.mode = b.dataset.mode; refreshSearch(); }; });
+  refreshSearch();
 }
 
 function showPath(id) {
@@ -482,7 +524,7 @@ function tour() {
 }
 
 function enter() {
-  filter = null; roomId = null;
+  filter = { q: '', mode: 'all' }; roomId = null;
   showLearn(); LabPane.refresh();
   if (!profile.onboarded) tour();
 }
@@ -497,6 +539,27 @@ async function checkUpdate() {
 }
 
 const VIEWS = { learn: showLearn, rank: showRank, profile: showProfile, settings: showSettings };
+
+// Skróty klawiszowe. Terminal i pola tekstowe dostają klawisze same, poza Esc w wyszukiwarce.
+document.addEventListener('keydown', (e) => {
+  if (!profile || !$('#tour').hidden) return;
+  const el = document.activeElement;
+  if (el?.closest?.('.xterm, #lab')) return;
+  const typing = el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable);
+  if (e.metaKey && !e.shiftKey && !e.altKey && /^[1-4]$/.test(e.key)) {
+    e.preventDefault(); VIEWS[['learn', 'rank', 'profile', 'settings'][e.key - 1]](); return;
+  }
+  if ((e.key === '/' && !typing) || (e.metaKey && e.key.toLowerCase() === 'k')) {
+    e.preventDefault();
+    if (view !== 'learn') showLearn();
+    $('#search').focus(); $('#search').select(); return;
+  }
+  if (e.key !== 'Escape') return;
+  if (el?.id === 'search' && filter.q) { filter.q = ''; el.value = ''; refreshSearch(); return; }
+  if (typing) { el.blur(); return; }
+  if (view === 'room') { const p = pathOf(roomId); if (p) showPath(p.id); else showLearn(); }
+  else if (view === 'path' || view === 'placement') showLearn();
+});
 $$('#top nav button').forEach((b) => { b.onclick = () => VIEWS[b.dataset.view](); });
 $('#avatar').onclick = showProfile;
 $('#labbadge').onclick = () => openRoom(roomId || nextRoom()?.id || rooms()[0].id);

@@ -206,3 +206,11 @@ html[data-contrast=on] .panel,html[data-contrast=on] .card,html[data-contrast=on
 .faketerm .pr{color:#a3ea2a}.faketerm .dim{color:#7d8aa5}.faketerm .cur{animation:blink 1s steps(1) infinite;color:#a3ea2a}
 @keyframes blink{50%{opacity:0}}
 @media (prefers-reduced-motion: reduce){.faketerm .cur{animation:none}}
+
+/* wyszukiwarka pokoi */
+.searchbar{display:flex;gap:12px;align-items:center;margin:22px 0 4px}
+.searchbar .fi{flex:1;margin:0}
+.searchbar .seg{flex:none}
+.keyhint{margin:0 0 10px}
+#results{margin-bottom:24px}
+#results .num{font-size:15px}
