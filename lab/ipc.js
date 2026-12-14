@@ -12,8 +12,7 @@ const placement = require('./placement');
 const badges = require('./badges');
 const reminder = require('./reminder');
 
-const RELEASES = 'https://api.github.com/repos/RobertBudnik/try_hack_me_for_beginners/releases/latest';
-const newer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
+const updater = require('./updater');
 const { openSites, closeSites, siteUrls } = require('./browser');
 
 const unpacked = (p) => p.replace('app.asar', 'app.asar.unpacked'); // limactl nie czyta z asar
@@ -79,13 +78,12 @@ module.exports = function registerLab() {
   });
   ipcMain.handle('settings:set', (_e, patch) => { settings.set(patch); applySettings(); return account(); });
   ipcMain.handle('app:update', async () => {
-    try {
-      const res = await fetch(RELEASES, { headers: { Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(5000) });
-      if (!res.ok) return null;
-      const { tag_name: tag, html_url: url } = await res.json();
-      return newer(String(tag).replace(/^v/, ''), app.getVersion()) ? { version: String(tag).replace(/^v/, ''), url } : null;
-    } catch { return null; } // brak internetu: bez komunikatu
+    try { return await updater.check(); } catch { return null; } // brak internetu: bez komunikatu
   });
+  ipcMain.handle('app:updateDownload', async () => {
+    try { return { version: await updater.download((pct) => send('app:updateProgress', pct)) }; } catch (e) { return { error: e.message }; }
+  });
+  ipcMain.handle('app:updateRestart', () => updater.restart());
   ipcMain.handle('app:open', (_e, url) => { if (/^https:\/\/github\.com\/RobertBudnik\//.test(url)) shell.openExternal(url); });
   ipcMain.handle('user:export', async () => {
     const data = store.exportData();
@@ -170,7 +168,7 @@ module.exports = function registerLab() {
     e.preventDefault();
     const [message, detail, button] = lab.m(lab.preparing ? 'quitBuild' : 'quitLab');
     const choice = dialog.showMessageBoxSync({ type: 'question', buttons: [button, lab.m('cancel')], defaultId: 0, cancelId: 1, message, detail });
-    if (choice !== 0) return;
+    if (choice !== 0) { updater.cancelRestart(); return; }
     closeTerm();
     lab.destroy()
       .then(() => { quitting = true; app.quit(); })
