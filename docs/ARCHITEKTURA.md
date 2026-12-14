@@ -116,6 +116,7 @@ sequenceDiagram
   end
   O->>L: shell attacker: curl do celu (czy usługi odpowiadają)
   O->>L: copy raport-testu na maszynę atakującą
+  O->>L: copy wskazówki nmap na cel
   O-->>U: lab gotowy, adres celu, czas sesji
 ```
 
@@ -124,6 +125,7 @@ sequenceDiagram
 - **Sesja** trwa 1, 2 albo 4 godziny i można ją przedłużać. Jej koniec zapisany jest w `session.json`. Po ponownym uruchomieniu aplikacji `recover()` wznawia odliczanie albo sprząta kopie, jeśli czas minął.
 - **Serwer SOC** dochodzi na żądanie (`enableSoc()`), gdy kursant pierwszy raz wejdzie do pokoju, który go potrzebuje.
 - **Narzędzia kursu** na maszynie atakującej (np. `raport-testu`) są kopiowane przy każdym starcie labu zamiast w bazie. Dzięki temu dodanie narzędzia nie wymusza przebudowy obrazu z kilkoma GB narzędzi Kali.
+- **Wskazówka nmap** na celu i serwerze SOC, też kopiowana przy każdym starcie. Te maszyny nie mają nmapa, więc `/usr/local/bin/nmap` mówi tylko, że skanuje się z maszyny atakującej (tam `sudo` nie pyta o hasło). Funkcja w `/etc/profile.d` robi to samo dla `sudo nmap`, zamiast pytać o hasło konta, którego kursant nie zna. Inne użycia `sudo` działają bez zmian.
 - Na Macach z mniej niż 12 GB RAM kopie dostają mniej pamięci.
 
 Aplikacja dotyka wyłącznie instancji o nazwach `pa-base-*` i `pa-lab-*` z parametrem `paOwner: pentest-academy`. Instancję o takiej nazwie, ale bez tego znacznika, zostawia w spokoju i zgłasza błąd.

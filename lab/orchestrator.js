@@ -299,6 +299,7 @@ class Lab extends EventEmitter {
     const targetIp = await this.verify();
     await this.shell(lab('attacker'), 'touch ~/.hushlogin'); // bez angielskiego banera w terminalu
     await this.attackerTools();
+    await this.nmapHint('target');
     const prev = this.readSession();
     const session = prev?.expiresAt > Date.now() ? { ...prev, targetIp } : { startedAt: Date.now(), expiresAt: Date.now() + this.sessionMs, targetIp };
     this.writeSession(session);
@@ -315,6 +316,19 @@ class Lab extends EventEmitter {
     await this.limactl(['copy', path.join(this.scenarioDir, 'raport-testu.py'), `${name}:/tmp/raport-testu.py`], { quiet: true });
     await this.shell(name, 'sudo install -m 755 /tmp/raport-testu.py /usr/local/bin/raport-testu && rm -f /tmp/raport-testu.py'
       + ' && mkdir -p ~/raport && raport-testu --szablon > ~/raport/szablon.md');
+  }
+
+  // Cel i SOC nie mają nmapa. Kto zostanie tam po SSH, dostaje wskazówkę, gdzie skanować, zamiast
+  // "command not found" i rady "sudo apt install nmap" z hasłem, którego nie zna. Też przy każdym
+  // starcie, żeby nie przebudowywać baz.
+  async nmapHint(role) {
+    const name = lab(role);
+    for (const f of ['nmap-wskazowka.sh', 'nmap-wskazowka-sudo.sh']) {
+      await this.limactl(['copy', path.join(this.scenarioDir, f), `${name}:/tmp/${f}`], { quiet: true });
+    }
+    await this.shell(name, 'sudo install -m 755 /tmp/nmap-wskazowka.sh /usr/local/bin/nmap'
+      + ' && sudo install -m 644 /tmp/nmap-wskazowka-sudo.sh /etc/profile.d/pa-nmap-sudo.sh'
+      + ' && rm -f /tmp/nmap-wskazowka.sh /tmp/nmap-wskazowka-sudo.sh');
   }
 
   // Serwer SOC: dokładany do działającego labu. Pierwszy raz buduje bazę (kilka minut).
@@ -341,6 +355,7 @@ class Lab extends EventEmitter {
     if (existing?.status !== 'Running') await this.limactl(['start', '--timeout=10m', lab('soc')]);
     this.checkCancel();
     const socIp = await this.labIp('soc');
+    await this.nmapHint('soc');
     // Cel wysyła wszystkie swoje logi do SOC (TCP 514): tak kursant widzi własne ślady.
     await this.shell(lab('target'), `echo '*.* @@${socIp}:514' | sudo tee /etc/rsyslog.d/90-pa-soc.conf >/dev/null && sudo systemctl restart rsyslog`);
     const s = { ...this.readSession(), socIp };
