@@ -1,6 +1,6 @@
 # Screen guide
 
-Every RootLab screen, one by one: what you see on it, how to use it and how it works inside. The screenshots show the interface after the redesign (the next version after 1.15) and a demo account with a few weeks of learning. The interface is in English here, but the room content is in Polish.
+Every RootLab screen, one by one: what you see on it, how to use it and how it works inside. The screenshots show the interface after the redesign (version 1.16) and a demo account with a few weeks of learning. The interface is in English here, but the room content is in Polish.
 
 Interface code: [`src/app.js`](../src/app.js) draws the screens, [`src/labpane.js`](../src/labpane.js) handles the lab panel and the terminal, and [`src/i18n.js`](../src/i18n.js) keeps the texts in Polish and English. The look is described in [`src/style.css`](../src/style.css): the colours are variables in `:root`, and the dark theme only changes these variables. The icons are one set of line SVGs in [`src/icons.js`](../src/icons.js). The Inter font is bundled with the app, so nothing is loaded from the internet. The window has no access to the file system or to Node.js. It asks the main process to do every operation through the IPC channels described in the [architecture guide](ARCHITECTURE.md#ipc-channels).
 
