@@ -1,6 +1,6 @@
 # PLAN: lokalne laby VM w Pentest Academy (macOS)
 
-Dokument dla nowej sesji Claude Code uruchomionej LOKALNIE na Macu użytkownika (folder tego repozytorium).
+Dokument dla nowej sesji pracy uruchomionej LOKALNIE na Macu użytkownika (folder tego repozytorium).
 Język użytkownika: polski. Teksty w aplikacji po polsku, z angielskimi nazwami narzędzi (nmap, grep...).
 
 ## Stan obecny (2026-12-13)

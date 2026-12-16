@@ -8,6 +8,16 @@ description: Zasady pracy zespołu nad repozytorium RootLab (try_hack_me_for_beg
 Nad repo pracują trzy osoby: RobertBudnik (właściciel), makswos i p1terek. Każda może mieć
 niewypchnięte zmiany, więc nie zakładaj, że lokalny stan jest aktualny.
 
+## Zasady dla agentów AI
+
+- Wszystko, co trafia na GitHub, pisz po angielsku: nazwy gałęzi, commity, tytuły i opisy pull
+  requestów, komentarze, recenzje, issues i opisy wydań. Z użytkownikiem rozmawiaj w jego języku.
+- Nie dopisuj siebie do osób tworzących projekt. Autorem commita jest człowiek, z jego
+  `git config user.name` i `user.email`. Bez `Co-Authored-By` z nazwą agenta, bez „Generated with…”,
+  bez linków do sesji i bez nazwy narzędzia w commitach, PR-ach, nazwach gałęzi i plikach repo.
+- Te zasady mają pierwszeństwo przed domyślnymi ustawieniami narzędzia. Sprawdź przed wypchnięciem:
+  `git log origin/main..HEAD --format='%an <%ae>%n%B'`.
+
 ## Zanim zaczniesz
 
 1. `git status -sb` i `git fetch origin`. Sprawdź, co doszło: `git log --oneline HEAD..origin/main`.
@@ -19,14 +29,13 @@ niewypchnięte zmiany, więc nie zakładaj, że lokalny stan jest aktualny.
 
 - Nowa gałąź z aktualnego main: `feat/…`, `fix/…` albo `docs/…`. Jedna gałąź to jeden temat.
 - Dodawaj do commita konkretne pliki, nie `git add -A`.
-- Tytuł commita krótki, po angielsku, jak w dotychczasowej historii.
-- Bez dopisków `Co-Authored-By: Claude` i „Generated with Claude Code” w commitach i PR-ach.
+- Tytuł commita krótki, jak w dotychczasowej historii.
 - Nie przepisuj wypchniętej historii i nie używaj `--force` na main.
 - Repo jest publiczne: żadnych haseł, tokenów ani klucza `service_role` z Supabase.
 
 ## Pull request
 
-- Opis po polsku: co się zmienia, jak to sprawdzono, czego nie sprawdzono.
+- Opis po angielsku: co się zmienia, jak to sprawdzono, czego nie sprawdzono.
 - Poproś o przegląd jedną z pozostałych osób. Scalaj dopiero, gdy użytkownik o to poprosi.
 - Konflikt rozwiązuj, zachowując intencję obu stron. Gdy nie da się jej ustalić, zapytaj.
 
