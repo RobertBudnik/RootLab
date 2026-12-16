@@ -2,95 +2,90 @@
 <html lang="pl"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'">
 <title>RootLab</title>
+<script src="theme.js"></script>
 <link rel="stylesheet" href="../node_modules/@xterm/xterm/css/xterm.css"><link rel="stylesheet" href="style.css"></head>
 <body>
 <section id="auth" hidden>
   <div class="drag"></div>
   <div class="pitch">
-    <div class="logo">RootLab</div>
+    <div class="logo big"><i></i>RootLab</div>
     <h1 data-t="pitch"></h1>
-    <p class="mut" id="counts"></p>
-    <ul id="perks"></ul>
-    <div class="ppreview" id="ppreview"></div>
-    <pre class="faketerm" aria-hidden="true"><span class="pr">kali@atak:~$</span> nmap -p- 192.168.104.4
-<span class="dim">PORT     STATE SERVICE</span>
-21/tcp   open  ftp
-22/tcp   open  ssh
-8000/tcp open  http-alt
-<span class="pr">kali@atak:~$</span> <span class="cur">▍</span></pre>
+    <p id="counts"></p>
+    <div id="ppreview"></div>
   </div>
-  <form class="card" id="authform">
-    <h2 id="atitle"></h2>
-    <label for="aname" data-t="nick"></label><input class="fi" id="aname" autocomplete="off" spellcheck="false" required>
-    <label for="apass" data-t="password"></label><input class="fi" id="apass" type="password" required>
-    <div id="atier">
-      <span class="label" data-t="yourLevel"></span>
-      <div class="seg">
-        <button type="button" data-tier="zero"></button>
-        <button type="button" data-tier="basic" class="on"></button>
-        <button type="button" data-tier="adv"></button>
+  <div class="authside">
+    <form id="authform">
+      <h2 id="atitle"></h2>
+      <p class="mut" id="asub"></p>
+      <div class="field"><label for="aname" data-t="nick"></label><input class="fi" id="aname" autocomplete="off" spellcheck="false" required></div>
+      <div class="field"><label for="apass" data-t="password"></label><input class="fi" id="apass" type="password" required></div>
+      <div class="field" id="atier">
+        <span class="label" data-t="yourLevel"></span>
+        <div class="seg wide">
+          <button type="button" data-tier="zero"></button>
+          <button type="button" data-tier="basic" class="on"></button>
+          <button type="button" data-tier="adv"></button>
+        </div>
       </div>
-    </div>
-    <div class="err" id="aerr"></div>
-    <button class="btn big" id="asubmit"></button>
-    <button type="button" class="link" id="aswitch"></button>
-    <p class="mut small" data-t="localOnly"></p>
-    <div class="seg langs"><button type="button" data-lang="pl">Polski</button><button type="button" data-lang="en">English</button></div>
-  </form>
+      <div class="err" id="aerr"></div>
+      <button class="btn" id="asubmit"></button>
+      <button type="button" class="link" id="aswitch"></button>
+      <div class="langs"><button type="button" data-lang="pl">Polski</button><span aria-hidden="true">·</span><button type="button" data-lang="en">English</button></div>
+    </form>
+  </div>
 </section>
 <div id="app" hidden>
-  <header id="top">
-    <div class="logo">RootLab</div>
+  <aside id="side">
+    <div class="logo"><i></i><span>RootLab</span></div>
     <nav>
-      <button data-view="learn"></button>
-      <button data-view="rank"></button>
-      <button data-view="profile"></button>
-      <button data-view="settings"></button>
+      <button data-view="learn"><span data-icon="compass"></span><span class="navtext"></span></button>
+      <button data-view="rank"><span data-icon="trophy"></span><span class="navtext"></span></button>
+      <button data-view="profile"><span data-icon="user"></span><span class="navtext"></span></button>
+      <button data-view="settings"><span data-icon="gear"></span><span class="navtext"></span></button>
     </nav>
     <div class="sp"></div>
-    <button class="chip" id="labbadge" hidden></button>
-    <button class="chip themebtn" id="themebtn"></button>
-    <span class="chip seria" id="cstreak"></span>
-    <span class="chip xp" id="cxp"></span>
-    <button class="avatar" id="avatar"></button>
-  </header>
-  <div id="update" hidden><span id="updatetext"></span><button class="btn" id="updatebtn"></button></div>
-  <main id="page"></main>
-  <section id="room" hidden>
-    <div id="roomhead"></div>
-    <div class="split">
-      <div id="roompane"></div>
+    <button class="sideitem" id="labbadge" hidden><i class="dot"></i><span class="navtext"></span></button>
+    <button class="sideitem" id="themebtn"></button>
+    <button class="userchip" id="avatar"><span class="avatar" id="cinitial"></span><span class="usertext"><b id="cname"></b><span id="cmeta"></span></span></button>
+  </aside>
+  <div id="main">
+    <div class="dragbar"></div>
+    <div id="update" hidden><span id="updatetext"></span><button class="btn small" id="updatebtn"></button></div>
+    <main id="page"></main>
+    <section id="room" hidden>
+      <div id="roomtasks">
+        <div id="roomhead"></div>
+        <div id="roompane"></div>
+      </div>
       <div id="labpane">
         <header>
-          <div class="labline"><b id="labstatus"></b><span id="labip"></span><span id="labclock"></span></div>
-          <div class="labline">
-            <button class="btn" id="labstart"></button>
-            <span id="labtools">
-              <button class="ghost" data-port="8000" data-name="company"></button>
-              <button class="ghost" data-port="80" data-name="dvwa"></button>
-              <button class="ghost" id="labextend"></button>
-            </span>
-            <span class="sp"></span>
-            <button class="ghost danger" id="labkill"></button>
-          </div>
+          <b class="termtitle">Terminal</b><span id="labstatus"></span><span id="labip"></span><span id="labclock"></span>
+          <span class="sp"></span>
+          <span id="labtools">
+            <button class="ghost small" data-port="8000" data-name="company"></button>
+            <button class="ghost small" data-port="80" data-name="dvwa"></button>
+            <button class="ghost small" id="labextend"></button>
+          </span>
+          <button class="ghost small" id="labkill"></button>
+          <button class="btn small" id="labstart"></button>
         </header>
-        <div class="warn" id="laberr" hidden>
+        <div class="card" id="laberr" hidden>
           <b id="labproblem"></b><pre id="laberrtext"></pre>
-          <div class="labline"><button class="btn" id="labrepair"></button><button class="ghost" id="labrebuild"></button></div>
-          <span class="small" id="labrepairnote"></span>
+          <div class="labline"><button class="btn small" id="labrepair"></button><button class="ghost small" id="labrebuild"></button></div>
+          <span class="mut small" id="labrepairnote"></span>
         </div>
         <div class="card" id="labreq" hidden></div>
         <div class="labterm"><pre id="lablog"></pre>
           <div id="termtabs" role="tablist" hidden></div>
           <div id="termsearch" hidden><input id="termfind" spellcheck="false"><span id="termfound"></span>
-            <button class="ghost" id="termprev">↑</button><button class="ghost" id="termnext">↓</button><button class="ghost" id="termclose">✕</button></div>
+            <button id="termprev" data-icon="chevron-up" data-size="14"></button><button id="termnext" data-icon="chevron-down" data-size="14"></button><button id="termclose" data-icon="close" data-size="14"></button></div>
           <div id="xterm" hidden></div></div>
       </div>
-    </div>
-  </section>
+    </section>
+  </div>
 </div>
 <div id="tour" hidden><div class="card"><div class="dots" id="tourdots"></div><h2 id="tourtitle"></h2><p id="tourtext"></p>
   <div class="labline"><button class="link" id="tourskip"></button><span class="sp"></span><button class="btn" id="tournext"></button></div></div></div>
 <script src="../node_modules/@xterm/xterm/lib/xterm.js"></script><script src="../node_modules/@xterm/addon-fit/lib/addon-fit.js"></script><script src="../node_modules/@xterm/addon-search/lib/addon-search.js"></script>
-<script src="i18n.js"></script><script src="labpane.js"></script><script src="app.js"></script>
+<script src="icons.js"></script><script src="i18n.js"></script><script src="labpane.js"></script><script src="app.js"></script>
 </body></html>

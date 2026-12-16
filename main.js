@@ -6,7 +6,7 @@ const { Settings } = require('./lab/settings');
 function create() {
   const win = new BrowserWindow({
     width: 1440, height: 900, minWidth: 1080, minHeight: 660,
-    titleBarStyle: 'hiddenInset', backgroundColor: nativeTheme.shouldUseDarkColors ? '#141b2b' : '#f3f5f9',
+    titleBarStyle: 'hiddenInset', backgroundColor: nativeTheme.shouldUseDarkColors ? '#111113' : '#F5F5F7',
     webPreferences: { contextIsolation: true, sandbox: true, preload: path.join(__dirname, 'preload.js') }
   });
   win.webContents.on('will-navigate', (e) => e.preventDefault());
