@@ -1,5 +1,5 @@
 'use strict';
-// Sprawdza na żywym labie, że każde zadanie da się rozwiązać. Użycie: node test/verify-rooms.js (lab musi działać).
+// Checks on a live lab that every task can be solved. Usage: node test/verify-rooms.js (the lab must be running).
 const { execFileSync } = require('child_process');
 const { PATHS } = require('../lab/content');
 const { Lab } = require('../lab/orchestrator');
@@ -11,7 +11,7 @@ const W = '/usr/share/wordlists/dirb/common.txt';
 const U = `http://${IP}:8000`;
 const soc = (cmd) => `ssh_soc ${JSON.stringify(cmd).replace(/\$/g, '\\$')}`;
 const as = (user, cmd) => `ssh_as ${user} ${JSON.stringify(cmd).replace(/\$/g, '\\$')}`;
-// Kompletny raport z testu: sześć ustaleń od najpoważniejszego, hasła zamaskowane.
+// A complete penetration test report: six findings, the most serious first, with masked passwords.
 const PENTEST_REPORT = `# Raport z testu penetracyjnego: firma.lab
 
 ## Podsumowanie dla zarządu
@@ -295,16 +295,16 @@ dvwa_login() {
 const tasks = PATHS.flatMap((p) => p.rooms.flatMap((r) => r.tasks));
 const only = process.argv[2];
 const script = prelude + tasks.filter((t) => !only || t.id.startsWith(only))
-  .map((t) => `printf '\\n@@${t.id}\\n'\n( ${SOLVE[t.id] || 'echo BRAK_ROZWIAZANIA'} ) 2>&1 </dev/null`).join('\n') + '\ntrue\n';
+  .map((t) => `printf '\\n@@${t.id}\\n'\n( ${SOLVE[t.id] || 'echo NO_SOLUTION'} ) 2>&1 </dev/null`).join('\n') + '\ntrue\n';
 const out = execFileSync(lab.limaBin(), ['shell', '--workdir', '/', 'pa-lab-attacker', 'bash', '-l', '-s'], { input: script, maxBuffer: 1 << 26 }).toString();
 const results = Object.fromEntries(out.split(/^@@/m).slice(1).map((b) => [b.slice(0, b.indexOf('\n')), b.slice(b.indexOf('\n') + 1)]));
 let bad = 0;
 const expected = tasks.filter((t) => !only || t.id.startsWith(only));
-for (const t of expected) if (!(t.id in results)) { bad++; console.log(`✗ ${t.id} (brak wyniku)`); }
+for (const t of expected) if (!(t.id in results)) { bad++; console.log(`✗ ${t.id} (no result)`); }
 for (const t of tasks) {
   if (!(t.id in results)) continue;
   const ok = t.answers.some((a) => results[t.id].toLowerCase().includes(a.trim().toLowerCase()));
-  if (!ok) { bad++; console.log(`✗ ${t.id} (oczekiwano ${t.answers[0]})\n${results[t.id].slice(-600)}`); }
+  if (!ok) { bad++; console.log(`✗ ${t.id} (expected ${t.answers[0]})\n${results[t.id].slice(-600)}`); }
 }
-console.log(`${expected.length - bad}/${expected.length} zadań rozwiązywalnych`);
+console.log(`${expected.length - bad}/${expected.length} tasks can be solved`);
 process.exit(bad ? 1 : 0);

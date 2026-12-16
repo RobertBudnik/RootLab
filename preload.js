@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('lab', {
   hint: (id) => ipcRenderer.invoke('user:hint', id),
   answer: (id, text) => ipcRenderer.invoke('user:answer', id, text),
   leaderboard: () => ipcRenderer.invoke('user:leaderboard'),
+  joinGlobal: (on) => ipcRenderer.invoke('user:global', !!on),
   activity: () => ipcRenderer.send('user:activity'),
   changePassword: (oldPass, newPass) => ipcRenderer.invoke('user:password', oldPass, newPass),
   deleteAccount: (pass) => ipcRenderer.invoke('user:delete', pass),

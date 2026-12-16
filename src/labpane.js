@@ -1,4 +1,4 @@
-// Panel laboratorium: sterowanie VM i terminale SSH (do 4 kart). Jeden na całą aplikację.
+// The lab panel: VM controls and SSH terminals (up to 4 tabs). One for the whole app.
 window.LabPane = (() => {
   const $ = (s) => document.querySelector(s);
   const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -10,13 +10,13 @@ window.LabPane = (() => {
   let lastActivity = 0;
   const active30 = () => { if (Date.now() - lastActivity > 30000) { lastActivity = Date.now(); lab.activity(); } };
 
-  // ---- karty terminala ----
+  // ---- terminal tabs ----
   function makeTab() {
     if (tabs.length >= MAX_TABS) return;
     const el = document.createElement('div');
     el.className = 'tpane';
     $('#xterm').append(el);
-    const term = new Terminal({ fontFamily: 'ui-monospace, Menlo, monospace', fontSize, cursorBlink: true, theme: { background: '#0b101c', cursor: '#a3ea2a', selectionBackground: '#3b4a6b' } });
+    const term = new Terminal({ fontFamily: 'ui-monospace, Menlo, monospace', fontSize, cursorBlink: true, theme: { background: '#1D1D1F', foreground: '#F5F5F7', cursor: '#F5F5F7', selectionBackground: '#0F4A85', brightBlack: '#9E9EA8', blue: '#4DA3FF', brightBlue: '#8CC6FF' } });
     const fit = new FitAddon.FitAddon(), search = new SearchAddon.SearchAddon();
     term.loadAddon(fit); term.loadAddon(search);
     term.open(el);
@@ -50,10 +50,10 @@ window.LabPane = (() => {
 
   function renderTabs() {
     const l = L(), box = $('#termtabs');
-    box.innerHTML = tabs.map((t, i) => `<button role="tab" aria-selected="${t === active}" class="${t === active ? 'on' : ''}" data-tab="${t.id}">${esc(l.tab(i + 1))}${tabs.length > 1 ? `<span class="x" data-close="${t.id}" title="${esc(l.closeTab)}" aria-label="${esc(l.closeTab)}">✕</span>` : ''}</button>`).join('') +
-      (tabs.length < MAX_TABS ? `<button id="newtab" title="${esc(l.newTab)}" aria-label="${esc(l.newTab)}">+</button>` : '');
+    box.innerHTML = tabs.map((t, i) => `<button role="tab" aria-selected="${t === active}" class="${t === active ? 'on' : ''}" data-tab="${t.id}">${esc(l.tab(i + 1))}${tabs.length > 1 ? `<span class="x" data-close="${t.id}" title="${esc(l.closeTab)}" aria-label="${esc(l.closeTab)}">${icon('close', 12)}</span>` : ''}</button>`).join('') +
+      (tabs.length < MAX_TABS ? `<button id="newtab" title="${esc(l.newTab)}" aria-label="${esc(l.newTab)}">${icon('plus', 14)}</button>` : '');
     box.querySelectorAll('[data-tab]').forEach((b) => { b.onclick = (e) => {
-      const close = e.target.dataset.close;
+      const close = e.target.closest('[data-close]')?.dataset.close;
       const tab = tabs.find((t) => t.id === Number(close || b.dataset.tab));
       if (close) closeTab(tab); else select(tab);
     }; });
@@ -70,7 +70,7 @@ window.LabPane = (() => {
     if (tab.connected && tab === active) tab.term.focus();
   }
 
-  // ---- czcionka, skróty, menu, szukanie ----
+  // ---- font, shortcuts, menu, search ----
   function setFont(n, save) {
     fontSize = Math.min(24, Math.max(10, n || DEFAULT_FONT));
     tabs.forEach((t) => { t.term.options.fontSize = fontSize; });
@@ -83,7 +83,7 @@ window.LabPane = (() => {
     const k = e.key.toLowerCase();
     const actions = { '=': () => setFont(fontSize + 1, true), '+': () => setFont(fontSize + 1, true), '-': () => setFont(fontSize - 1, true),
       '0': () => setFont(DEFAULT_FONT, true), f: openSearch, t: makeTab };
-    if (!actions[k]) return true; // Cmd+C, Cmd+V i reszta idą do menu Edycja
+    if (!actions[k]) return true; // Cmd+C, Cmd+V and the rest go to the Edit menu
     e.preventDefault();
     actions[k]();
     return false;
@@ -114,7 +114,7 @@ window.LabPane = (() => {
   function find(back, incremental) {
     const q = $('#termfind').value;
     if (!active || !q) { $('#termfound').textContent = ''; return; }
-    const opts = { incremental, decorations: { matchOverviewRuler: '#a3ea2a', activeMatchColorOverviewRuler: '#a3ea2a', matchBackground: '#3b4a6b', activeMatchBackground: '#a3ea2a' } };
+    const opts = { incremental, decorations: { matchOverviewRuler: '#0A84FF', activeMatchColorOverviewRuler: '#0A84FF', matchBackground: '#0F2A47', activeMatchBackground: '#0071E3' } };
     const ok = back ? active.search.findPrevious(q, opts) : active.search.findNext(q, opts);
     $('#termfound').textContent = ok ? '' : L().notFound;
   }
@@ -127,14 +127,14 @@ window.LabPane = (() => {
   $('#termprev').onclick = () => find(true, false);
   $('#termclose').onclick = closeSearch;
 
-  // ---- stan labu ----
+  // ---- lab state ----
   function clock() {
     let text = '';
     if (st.phase === 'running' && st.session) {
       const s = Math.max(0, Math.round((st.session.expiresAt - Date.now()) / 1000));
-      text = `⏱ ${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+      text = `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
     }
-    $('#labclock').textContent = text;
+    $('#labclock').innerHTML = text && `${icon('clock', 14)}${text}`;
   }
 
   function render() {
@@ -149,7 +149,8 @@ window.LabPane = (() => {
     $('#labtools').hidden = !running;
     document.querySelectorAll('#labtools [data-port]').forEach((b) => {
       const url = st.sites?.[b.dataset.port];
-      b.textContent = `${l[b.dataset.name]}${url ? ` · ${new URL(url).host}` : ''} ↗`;
+      b.title = url ? new URL(url).host : '';
+      b.innerHTML = `${esc(l[b.dataset.name])}${icon('external', 14)}`;
     });
     $('#labkill').hidden = !(running || (busy && !st.preparing && st.phase !== 'destroying'));
     $('#laberr').hidden = !st.error || busy;
@@ -160,10 +161,10 @@ window.LabPane = (() => {
     $('#labrepairnote').textContent = l.repairNote;
     $('#labreq').hidden = !(st.phase === 'idle' && pre && !st.error);
     if (pre) {
-      // Wymagania tylko, gdy czegoś brakuje. Inaczej trzy kroki, od których zaczyna się praca.
+      // Show the requirements only if something is missing. Otherwise the three first steps.
       $('#labreq').innerHTML = !pre.ok
-        ? `<b>${esc(l.requirements)}</b>` + pre.checks.map((c) => `<div>${c.ok ? '✅' : '❌'} ${esc(c.label)}</div>`).join('')
-        : `<ol class="steps">${l.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>` + (pre.built ? '' : `<div class="mut small">⏳ ${esc(l.firstRun)}</div>`);
+        ? `<b>${esc(l.requirements)}</b>` + pre.checks.map((c) => `<div class="check ${c.ok ? '' : 'bad'}">${icon(c.ok ? 'checkmark' : 'close', 14)}${esc(c.label)}</div>`).join('')
+        : `<ol class="steps">${l.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>` + (pre.built ? '' : `<div class="mut small">${esc(l.firstRun)}</div>`);
       $('#labstart').disabled = !pre.ok;
     }
     $('#termfind').placeholder = l.find;

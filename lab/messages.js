@@ -1,5 +1,5 @@
 'use strict';
-// Komunikaty silnika laboratorium (logi i błędy pokazywane w oknie) po polsku i angielsku.
+// Messages of the lab engine (logs and errors shown in the window) in Polish and English.
 module.exports = {
   pl: {
     noLima: 'Brak Limy (limactl).',

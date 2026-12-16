@@ -1,5 +1,5 @@
 'use strict';
-// Konta lokalne i postępy. Jeden plik JSON; hasła tylko jako scrypt.
+// Local accounts and progress. One JSON file; passwords only as scrypt hashes.
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
@@ -8,7 +8,7 @@ const { MAP, UNLOCK_SHARE } = require('./map');
 const badges = require('./badges');
 
 const TASK_XP = { 1: 10, 2: 20, 3: 30 };
-const RANKS = [0, 100, 300, 600, 1000, 1400]; // progi XP; nazwy rang są w tłumaczeniach
+const RANKS = [0, 100, 300, 600, 1000, 1400]; // XP thresholds; the names of the ranks are in the translations
 const rankOf = (xp) => RANKS.filter((min) => min <= xp).length - 1;
 const TASKS = new Map(PATHS.flatMap((p) => p.rooms.flatMap((r) => r.tasks.map((t) => [t.id, { ...t, room: r }]))));
 
@@ -22,8 +22,8 @@ const hashPass = (pass, salt) => crypto.scryptSync(String(pass), salt, 64).toStr
 const checkPass = (u, pass) => crypto.timingSafeEqual(Buffer.from(hashPass(pass, u.salt), 'hex'), Buffer.from(u.hash, 'hex'));
 const activeDays = (u) => new Set(Object.values(u.solved).map((s) => day(new Date(s.at))));
 
-// Liczba dni z rozwiązanym zadaniem w bieżącej serii. Jeden opuszczony dzień na 7 jej nie przerywa;
-// dzisiejszy dzień bez zadania jeszcze się nie liczy jako opuszczony.
+// Number of days with a solved task in the current streak. One missed day in 7 does not break it;
+// today without a task does not count as missed yet.
 function streak(u, now = new Date()) {
   const days = activeDays(u);
   const d = new Date(now);
@@ -36,7 +36,7 @@ function streak(u, now = new Date()) {
   }
 }
 
-// Bieżący tydzień od poniedziałku: które dni były aktywne.
+// The current week from Monday: which days were active.
 function week(u, now = new Date()) {
   const days = activeDays(u);
   const d = new Date(now);
@@ -44,9 +44,9 @@ function week(u, now = new Date()) {
   return Array.from({ length: 7 }, () => { const on = days.has(day(d)); d.setDate(d.getDate() + 1); return on; });
 }
 
-const IDLE_MS = 5 * 60 * 1000; // przerwa dłuższa niż 5 minut nie liczy się do czasu pracy
+const IDLE_MS = 5 * 60 * 1000; // a break longer than 5 minutes does not count as active time
 
-// Statystyki do profilu: czas pracy, historia, XP z 30 dni, skuteczność.
+// Statistics for the profile: active time, history, XP from 30 days, share of tasks without hints.
 function stats(u, now = new Date()) {
   const time = u.activity?.days || {};
   const sum = (days) => days.reduce((s, d) => s + (time[d] || 0), 0);
@@ -119,7 +119,7 @@ class Store {
     this.save();
   }
 
-  // Wczytuje kopię postępów do zalogowanego konta; niczego nie kasuje.
+  // Loads a progress backup into the signed-in account; removes nothing.
   importData(data) {
     const u = this.user;
     if (!u || data?.format !== 'pentest-academy-profil' || typeof data.solved !== 'object' || !data.solved) throw new Error('badBackup');
@@ -128,7 +128,7 @@ class Store {
       if (!full || u.solved[id] || !Number.isFinite(s?.at)) continue;
       u.solved[id] = { xp: s.xp === full / 2 ? full / 2 : full, at: Math.min(s.at, Date.now()) };
     }
-    // Notatki z kopii tylko tam, gdzie konto jeszcze żadnej nie ma.
+    // Notes from the backup are used only where the account has none yet.
     u.notes ||= {};
     for (const [id, n] of Object.entries(data.notes && typeof data.notes === 'object' ? data.notes : {})) {
       if (ROOMS.has(id) && !u.notes[id] && typeof n?.text === 'string' && n.text.trim()) u.notes[id] = { text: n.text.slice(0, NOTE_MAX), at: Number.isFinite(n.at) ? n.at : Date.now() };
@@ -136,7 +136,7 @@ class Store {
     this.save();
   }
 
-  // Ślad aktywności (pisanie w terminalu, odpowiedź). Liczy odstępy krótsze niż 5 minut.
+  // A trace of activity (typing in the terminal, an answer). Counts gaps shorter than 5 minutes.
   activity(now = Date.now()) {
     const u = this.user;
     if (!u) return;
@@ -150,7 +150,7 @@ class Store {
     this.save();
   }
 
-  // Zdany test z Podstaw: ścieżka liczy się jako zaliczona przy blokadach.
+  // A passed Fundamentals test: the path counts as done when checking locks.
   skip(pathId) {
     const u = this.user;
     if (!u) return;
@@ -160,7 +160,7 @@ class Store {
 
   onboarded() { if (this.user) { this.user.onboarded = true; this.save(); } }
 
-  // Własne notatki kursanta przy pokoju. Pusty tekst usuwa notatkę.
+  // The learner's own notes in a room. An empty text removes the note.
   note(roomId, text) {
     const u = this.user;
     if (!u || !ROOMS.has(roomId)) throw new Error('badRoom');
@@ -188,8 +188,8 @@ class Store {
     };
   }
 
-  // Treść dla okna: bez odpowiedzi; podpowiedź dopiero po jej odsłonięciu.
-  // Ścieżki z mapy drogi; pokoje z content.js, zapowiedzi jako { soon: true }.
+  // Content for the window: without answers; a hint only after it is revealed.
+  // Paths from the roadmap; rooms from content.js, coming-soon entries as { soon: true }.
   content(lang = 'pl') {
     const hints = this.user?.hints || {};
     const open = (r) => (t) => ({ id: t.id, question: t.question, xp: TASK_XP[r.level], hint: hints[t.id] ? t.hint : null });
@@ -226,7 +226,7 @@ class Store {
     return { ok: true, xp };
   }
 
-  // Zalogowany gracz i po dwóch nad nim i pod nim.
+  // The signed-in player with two players above and two below.
   leaderboard() {
     const rows = Object.values(this.db.users)
       .map((u) => ({ name: u.name, xp: xpOf(u), me: u.name === this.db.current }))
@@ -237,11 +237,24 @@ class Store {
     return rows.slice(from, from + 5);
   }
 
-  // Do przyszłej strony z rankingiem: bez hasła i soli.
+  // Global leaderboard: whether the account joined, its anonymous identity in Supabase and the data to send.
+  get cloud() { return this.user?.cloud || null; }
+  setCloud(c, u = this.user) {
+    if (!u) return;
+    if (c) u.cloud = { joined: !!c.joined, id: c.id || null, refresh: c.refresh || null };
+    else delete u.cloud;
+    this.save();
+  }
+  globalRow() {
+    const u = this.user;
+    return u && { nick: u.name, xp: xpOf(u), zadania: Object.keys(u.solved).filter((id) => TASKS.has(id)).length, seria: streak(u) };
+  }
+
+  // For a future leaderboard website: without the password and the salt.
   exportData() {
     const u = this.user;
     return u && { format: 'pentest-academy-profil', version: 1, name: u.name, createdAt: u.createdAt, xp: xpOf(u), solved: u.solved, hints: Object.keys(u.hints), notes: u.notes || {} };
   }
 }
 
-module.exports = { Store, TASKS, streak, stats, day, activeDays };
+module.exports = { Store, TASKS, streak, stats, day, activeDays, rankOf };

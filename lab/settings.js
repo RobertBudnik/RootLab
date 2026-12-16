@@ -1,5 +1,5 @@
 'use strict';
-// Ustawienia aplikacji w jednym pliku JSON.
+// App settings in one JSON file.
 const fs = require('fs');
 const path = require('path');
 
@@ -10,7 +10,7 @@ class Settings {
   constructor(dir, locale = 'pl') {
     this.file = path.join(dir, 'settings.json');
     this.data = { lang: locale.startsWith('pl') ? 'pl' : 'en', theme: 'system', sessionHours: 2, termFont: 13, textScale: 100, contrast: false, reminder: 20 };
-    try { this.apply(JSON.parse(fs.readFileSync(this.file, 'utf8'))); } catch { /* brak pliku: wartości domyślne */ }
+    try { this.apply(JSON.parse(fs.readFileSync(this.file, 'utf8'))); } catch { /* no file: default values */ }
   }
 
   apply(patch) {

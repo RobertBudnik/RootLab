@@ -1,8 +1,8 @@
 'use strict';
-// Aktualizacja z samej aplikacji: najnowsze wydanie z GitHuba, plik .zip z RootLab.app,
-// suma SHA-256 z GitHuba i podmiana aplikacji dopiero po zamknięciu programu.
-// Plik pobrany przez aplikację (a nie przeglądarkę) nie dostaje znacznika kwarantanny,
-// więc nowa wersja uruchamia się bez „Otwórz mimo to” w Ustawieniach systemowych.
+// Update from the app itself: the latest GitHub release, a .zip file with RootLab.app,
+// a SHA-256 checksum from GitHub, and the app is replaced only after it closes.
+// A file downloaded by the app (and not by a browser) does not get the quarantine mark,
+// so the new version opens without “Open Anyway” in System Settings.
 const { app } = require('electron');
 const fs = require('fs');
 const path = require('path');
@@ -15,7 +15,7 @@ const { pipeline } = require('stream/promises');
 const run = promisify(execFile);
 const REPO = 'RobertBudnik/try_hack_me_for_beginners';
 const APP_ID = 'pl.rootlab.app';
-// ROOTLAB_RELEASES_URL podmienia źródło tylko do testów (lokalny serwer z wydaniem).
+// ROOTLAB_RELEASES_URL replaces the source only for tests (a local server with a release).
 const FEED = process.env.ROOTLAB_RELEASES_URL || `https://api.github.com/repos/${REPO}/releases/latest`;
 const downloadOk = (url) => (process.env.ROOTLAB_RELEASES_URL
   ? new URL(url).origin === new URL(FEED).origin
@@ -26,8 +26,8 @@ const newer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').m
 // …/RootLab.app/Contents/MacOS/RootLab → …/RootLab.app
 const bundlePath = () => path.resolve(path.dirname(app.getPath('exe')), '..', '..');
 
-// Podmienić da się tylko zainstalowaną aplikację w zapisywalnym folderze. Nie z obrazu .dmg
-// (/Volumes) i nie z kopii, którą macOS uruchamia z ukrytego folderu (App Translocation).
+// Only an app installed in a writable folder can be replaced. Not one in a .dmg image
+// (/Volumes) and not a copy that macOS runs from a hidden folder (App Translocation).
 function installable() {
   if (!app.isPackaged || process.platform !== 'darwin') return false;
   const b = bundlePath();
@@ -39,8 +39,8 @@ function installable() {
   } catch { return false; }
 }
 
-let latest = null; // { version, url, sha256, size } pliku .zip najnowszego wydania
-let ready = null; // { app, dir, version } pobrana i sprawdzona nowa wersja
+let latest = null; // { version, url, sha256, size } of the .zip file from the latest release
+let ready = null; // { app, dir, version } the new version, downloaded and checked
 let relaunch = false;
 
 async function check() {
@@ -58,7 +58,7 @@ async function check() {
 
 const plist = async (appDir, key) => (await run('/usr/bin/plutil', ['-extract', key, 'raw', '-o', '-', path.join(appDir, 'Contents', 'Info.plist')])).stdout.trim();
 
-// Pobiera .zip, sprawdza sumę, rozpakowuje i sprawdza, czy w środku jest RootLab we właściwej wersji.
+// Downloads the .zip, checks the checksum, unpacks it and checks that it contains the right version of RootLab.
 async function download(onProgress) {
   if (ready && ready.version === latest?.version) return ready.version;
   if (!latest || !installable()) throw new Error('update-unavailable');
@@ -100,8 +100,8 @@ async function download(onProgress) {
   }
 }
 
-// Podmianę robi osobny proces, gdy RootLab już się zamknie. Jeśli coś pójdzie nie tak,
-// wraca stara wersja. Argumenty idą osobno, więc ścieżki ze spacjami są bezpieczne.
+// A separate process replaces the app when RootLab has closed. If something goes wrong,
+// the old version comes back. The arguments are passed separately, so paths with spaces are safe.
 const SWAP = `
 pid=$1 app=$2 new=$3 dir=$4 relaunch=$5
 for _ in $(seq 1 600); do kill -0 "$pid" 2>/dev/null || break; sleep 0.1; done
@@ -119,7 +119,7 @@ app.on('quit', () => {
     { detached: true, stdio: 'ignore' }).unref();
 });
 
-// Zamyka RootLab (z tym samym pytaniem o lab co zwykle) i uruchamia nową wersję.
+// Closes RootLab (with the usual question about the lab) and opens the new version.
 function restart() {
   if (!ready) return false;
   relaunch = true;
@@ -127,7 +127,7 @@ function restart() {
   return true;
 }
 
-// Użytkownik anulował zamknięcie: aktualizacja zainstaluje się przy następnym wyjściu, bez ponownego uruchomienia.
+// The user cancelled closing: the update is installed at the next exit, without a restart.
 const cancelRestart = () => { relaunch = false; };
 
 module.exports = { check, download, restart, cancelRestart };

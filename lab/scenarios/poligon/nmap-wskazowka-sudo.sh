@@ -1,5 +1,5 @@
-# /etc/profile.d na celu i serwerze SOC: "sudo nmap ..." od razu pokazuje wskazówkę,
-# zamiast pytać o hasło, którego kursant nie zna. Inne użycia sudo działają bez zmian.
+# /etc/profile.d on the target and the SOC server: "sudo nmap ..." shows the hint at once
+# instead of asking for a password the learner does not know. Other uses of sudo work as usual.
 sudo() {
   for _pa_arg in "$@"; do
     case "$_pa_arg" in

@@ -1,6 +1,6 @@
 'use strict';
-// Wieczorne przypomnienie o serii nauki. Działa, dopóki aplikacja jest uruchomiona (na macOS także po
-// zamknięciu okna). Najwyżej jedno powiadomienie dziennie i tylko wtedy, gdy dziś nie było zadania.
+// Evening reminder about the learning streak. It works while the app is running (on macOS also after
+// the window is closed). At most one notification a day, and only if no task was solved today.
 const { streak, day, activeDays } = require('./store');
 
 const TEXT = {
@@ -16,7 +16,7 @@ const TEXT = {
   },
 };
 
-// Co powiedzieć użytkownikowi o tej porze, albo null. Czyste, żeby dało się to przetestować.
+// What to tell the user at this hour, or null. A pure function, so that it can be tested.
 function check(u, hour, now = new Date()) {
   if (!u || !hour || now.getHours() < hour) return null;
   if (activeDays(u).has(day(now))) return null;
@@ -27,7 +27,7 @@ function check(u, hour, now = new Date()) {
 }
 
 function start({ store, settings, Notification, onClick, every = 5 * 60 * 1000 }) {
-  let shown = null; // dzień, w którym już przypomniano
+  let shown = null; // the day of the last reminder
   const tick = () => {
     const now = new Date(), today = day(now);
     if (shown === today || !Notification.isSupported()) return;

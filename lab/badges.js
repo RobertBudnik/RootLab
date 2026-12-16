@@ -1,6 +1,6 @@
 'use strict';
-// Odznaki: liczone z postępów przy każdym odczycie profilu, nie zapisywane osobno.
-// Dzięki temu nie da się ich dopisać do pliku kont bez rozwiązania zadań.
+// Badges: calculated from progress every time the profile is read, not stored separately.
+// This way nobody can add them to the accounts file without solving the tasks.
 
 const DEFS = [
   ['flaga', '🚩', ['Pierwsza flaga', 'Rozwiąż pierwsze zadanie.'], ['First flag', 'Solve your first task.'], (c) => c.solved >= 1],
@@ -21,7 +21,7 @@ const DEFS = [
   ['sciezka-forensics', '🔍', ['Tropiciel', 'Ukończ ścieżkę Web i forensics.'], ['Tracker', 'Finish the Web and forensics path.'], (c) => c.paths.includes('forensics')],
 ];
 
-// rooms: Map id → pokój z content.js; paths: [{id, rooms: [id]}] z mapy (tylko gotowe pokoje).
+// rooms: Map id → room from content.js; paths: [{id, rooms: [id]}] from the map (finished rooms only).
 function earned(u, { rooms, paths, streak, xp }) {
   const solved = Object.keys(u.solved).filter((id) => [...rooms.values()].some((r) => r.tasks.some((t) => t.id === id)));
   const finished = [...rooms.values()].filter((r) => r.tasks.every((t) => u.solved[t.id]));
