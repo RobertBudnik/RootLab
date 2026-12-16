@@ -121,8 +121,10 @@ function shell() {
   paint();
 }
 
+// Grows with every screen change, so that a late server answer can tell that the user has gone elsewhere.
+let nav = 0;
 function page(name, html) {
-  flushNote();
+  flushNote(); nav++;
   view = name;
   $('#page').innerHTML = name === 'placement' ? html : `<div class="screen s-${name}">${html}</div>`;
   $('#page').scrollTop = 0;
@@ -414,7 +416,7 @@ function finished(r) {
 }
 
 function openRoom(id) {
-  flushNote();
+  flushNote(); nav++;
   view = 'room'; roomId = id;
   const r = rooms().find((y) => y.id === id);
   const first = r.sections.findIndex((s) => done(s.tasks) < s.tasks.length);
@@ -451,7 +453,13 @@ function gapMsg(rows) {
 
 let rankTab = 'global';
 async function showRank() {
-  const x = t(), { local, global: g } = await lab.leaderboard();
+  const x = t();
+  let at = nav;
+  // The global leaderboard can take several seconds: show the screen first, but without a flash when it is fast.
+  const slow = setTimeout(() => { if (at === nav && profile) { page('rank', `${head(x.rankTitle, x.loading)}`); at = nav; } }, 200);
+  const { local, global: g } = await lab.leaderboard();
+  clearTimeout(slow);
+  if (at !== nav || !profile) return;
   const tips = `<div class="card"><h3>${x.climbTitle}</h3><ul class="tips">${x.climbTips.map((s) => `<li>${esc(s)}</li>`).join('')}</ul></div>`;
   const online = g.joined && !g.error;
   const pills = online ? `<div class="pills">${[['global', x.globalTitle], ['local', x.rankLocalTitle]].map(([k, l]) => `<button class="pill ${rankTab === k ? 'on' : ''}" data-rank="${k}">${l}</button>`).join('')}</div>` : '';
@@ -465,9 +473,9 @@ async function showRank() {
       <p>${esc(where)}${inTop ? ` ${gapMsg(rows)}` : ''}</p>${tips}<button class="link" id="globalleave">${x.globalLeave}</button>`);
     $('#globalleave').onclick = async () => {
       if (!confirm(x.globalLeaveAsk)) return;
-      const r = await lab.joinGlobal(false);
+      const here = nav, r = await lab.joinGlobal(false);
       if (r.error) alert(x.globalErr(r.error));
-      showRank();
+      if (here === nav) showRank();
     };
   } else {
     const join = g.configured && !g.joined ? `<div class="card lockbox"><div class="grow"><h3>${x.globalTitle}</h3><p class="mut">${x.globalJoinText}</p><span class="err" id="globaljoinerr"></span></div>
@@ -476,7 +484,8 @@ async function showRank() {
     const btn = $('#globaljoin');
     if (btn) btn.onclick = async () => {
       btn.disabled = true; btn.textContent = x.globalJoining;
-      const r = await lab.joinGlobal(true);
+      const here = nav, r = await lab.joinGlobal(true);
+      if (here !== nav) return;
       if (r.error) { btn.disabled = false; btn.textContent = x.globalJoin; $('#globaljoinerr').textContent = x.globalErr(r.error); return; }
       rankTab = 'global'; showRank();
     };
