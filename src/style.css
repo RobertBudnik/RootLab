@@ -222,3 +222,7 @@ html[data-contrast=on] .panel,html[data-contrast=on] .card,html[data-contrast=on
 .notesnip{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:60ch;display:block}
 .themebtn{cursor:pointer;font-size:15px;padding-inline:10px}
 .searchbar .seg button{white-space:nowrap}
+.globalhead{align-items:center}.globalhead h1{margin:0}
+.rankgap{text-align:center;color:var(--mut);letter-spacing:4px;line-height:1}
+.warnline{color:var(--warn,#d29922);font-weight:600}
+.globaljoin{margin-bottom:20px}.globaljoin .btn{margin-right:12px}

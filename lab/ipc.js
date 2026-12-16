@@ -5,12 +5,13 @@ const fs = require('fs');
 const path = require('path');
 const pty = require('node-pty');
 const { Lab } = require('./orchestrator');
-const { Store } = require('./store');
+const { Store, rankOf } = require('./store');
 const { Settings } = require('./settings');
 const { UNLOCK_SHARE } = require('./map');
 const placement = require('./placement');
 const badges = require('./badges');
 const reminder = require('./reminder');
+const { Cloud } = require('./cloud');
 
 const updater = require('./updater');
 const { openSites, closeSites, siteUrls } = require('./browser');
@@ -32,6 +33,43 @@ module.exports = function registerLab() {
     const w = BrowserWindow.getAllWindows()[0];
     if (w) { if (w.isMinimized()) w.restore(); w.show(); w.focus(); } else app.emit('activate');
   } });
+  // Ranking globalny: wysyłka po zmianie XP (z opóźnieniem), odczyt przy wejściu na ekran rankingu.
+  const cloud = new Cloud();
+  let syncTimer = null;
+  // Jedna operacja naraz: równoległe wysyłki mogłyby założyć dwie tożsamości dla jednego konta.
+  let queue = Promise.resolve();
+  const inTurn = (fn) => { const p = queue.then(fn); queue = p.catch(() => {}); return p; };
+  // u to konto, dla którego zaczęła się operacja; w trakcie ktoś mógł się przelogować.
+  const keepIdentity = (u, identity) => { if (u.cloud && identity) store.setCloud({ ...u.cloud, ...identity }, u); };
+  const pushNow = async () => {
+    const u = store.user;
+    if (!cloud.configured || !u?.cloud?.joined) return;
+    const row = store.globalRow();
+    // Najpierw zapisz tożsamość: refresh token jest jednorazowy, a sama wysyłka może się nie udać.
+    keepIdentity(u, (await cloud.session(u.cloud)).identity);
+    await cloud.push(u.cloud, row);
+  };
+  const pushGlobal = () => inTurn(pushNow);
+  const syncSoon = () => { clearTimeout(syncTimer); syncTimer = setTimeout(() => pushGlobal().catch(() => {}), 3000); };
+  const globalView = async () => {
+    const c = store.cloud;
+    if (!cloud.configured) return { configured: false };
+    if (!c?.joined) return { configured: true, joined: false };
+    try {
+      const data = await inTurn(async () => {
+        const u = store.user;
+        await pushNow();
+        const seen = await cloud.view(u.cloud);
+        keepIdentity(u, seen.identity);
+        return seen.data;
+      });
+      const top = Array.isArray(data?.top) ? data.top : [];
+      const meId = data?.me?.id;
+      const rows = top.map((r) => ({ name: r.nick, xp: r.xp, pos: 1 + top.findIndex((o) => o.xp === r.xp), rank: rankOf(r.xp), me: r.id === meId }));
+      const me = data?.me ? { name: data.me.nick, xp: data.me.xp, pos: data.me.pos, rank: rankOf(data.me.xp), me: true } : null;
+      return { configured: true, joined: true, rows, me, total: Number(data?.total) || 0 };
+    } catch (e) { return { configured: true, joined: true, error: e.message }; }
+  };
   const terms = new Map(); // id karty -> proces terminala
   let logLines = [];
 
@@ -54,14 +92,31 @@ module.exports = function registerLab() {
   const attempt = (fn) => { try { fn(); return account(); } catch (e) { return { error: e.message }; } };
   ipcMain.handle('user:get', account);
   ipcMain.handle('user:register', (_e, name, pass, tier) => attempt(() => store.register(name, pass, tier)));
-  ipcMain.handle('user:login', (_e, name, pass) => attempt(() => store.login(name, pass)));
+  ipcMain.handle('user:login', (_e, name, pass) => { const r = attempt(() => store.login(name, pass)); syncSoon(); return r; });
   ipcMain.handle('user:logout', () => attempt(() => store.logout()));
   ipcMain.handle('user:hint', (_e, id) => attempt(() => store.hint(id)));
-  ipcMain.handle('user:answer', (_e, id, text) => ({ ...store.answer(id, text), ...account() }));
-  ipcMain.handle('user:leaderboard', () => store.leaderboard());
+  ipcMain.handle('user:answer', (_e, id, text) => { const r = store.answer(id, text); if (r.xp) syncSoon(); return { ...r, ...account() }; });
+  ipcMain.handle('user:leaderboard', async () => ({ local: store.leaderboard(), global: await globalView() }));
+  ipcMain.handle('user:global', async (_e, on) => {
+    if (!store.user || !cloud.configured) return { error: 'cloudOff' };
+    const u = store.user;
+    try {
+      if (on) { store.setCloud({ ...u.cloud, joined: true }, u); await pushGlobal(); }
+      else await inTurn(async () => { await cloud.remove(u.cloud); store.setCloud(null, u); });
+      return { ok: true };
+    } catch (e) {
+      if (on) store.setCloud({ ...u.cloud, joined: false }, u);
+      return { error: e.message };
+    }
+  });
   ipcMain.on('user:activity', () => { if (lab.phase === 'running') store.activity(); });
   ipcMain.handle('user:password', (_e, oldPass, newPass) => attempt(() => store.changePassword(oldPass, newPass)));
-  ipcMain.handle('user:delete', (_e, pass) => attempt(() => store.deleteAccount(pass)));
+  ipcMain.handle('user:delete', (_e, pass) => {
+    const c = store.cloud;
+    const r = attempt(() => store.deleteAccount(pass));
+    if (!r.error && c?.id && cloud.configured) inTurn(() => cloud.remove(c)).catch(() => {}); // usuń też wpis z rankingu globalnego
+    return r;
+  });
   ipcMain.handle('placement:get', () => placement.questions(settings.data.lang));
   ipcMain.handle('placement:submit', (_e, answers) => {
     const result = placement.grade(answers, settings.data.lang);
@@ -74,7 +129,9 @@ module.exports = function registerLab() {
   ipcMain.handle('user:import', async () => {
     const { canceled, filePaths } = await dialog.showOpenDialog({ filters: [{ name: 'JSON', extensions: ['json'] }], properties: ['openFile'] });
     if (canceled) return account();
-    return attempt(() => store.importData(JSON.parse(fs.readFileSync(filePaths[0], 'utf8'))));
+    const r = attempt(() => store.importData(JSON.parse(fs.readFileSync(filePaths[0], 'utf8'))));
+    syncSoon();
+    return r;
   });
   ipcMain.handle('settings:set', (_e, patch) => { settings.set(patch); applySettings(); return account(); });
   ipcMain.handle('app:update', async () => {

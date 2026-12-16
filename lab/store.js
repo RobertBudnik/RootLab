@@ -237,6 +237,19 @@ class Store {
     return rows.slice(from, from + 5);
   }
 
+  // Ranking globalny: czy konto dołączyło, jego anonimowa tożsamość w Supabase i dane do wysłania.
+  get cloud() { return this.user?.cloud || null; }
+  setCloud(c, u = this.user) {
+    if (!u) return;
+    if (c) u.cloud = { joined: !!c.joined, id: c.id || null, refresh: c.refresh || null };
+    else delete u.cloud;
+    this.save();
+  }
+  globalRow() {
+    const u = this.user;
+    return u && { nick: u.name, xp: xpOf(u), zadania: Object.keys(u.solved).filter((id) => TASKS.has(id)).length, seria: streak(u) };
+  }
+
   // Do przyszłej strony z rankingiem: bez hasła i soli.
   exportData() {
     const u = this.user;
@@ -244,4 +257,4 @@ class Store {
   }
 }
 
-module.exports = { Store, TASKS, streak, stats, day, activeDays };
+module.exports = { Store, TASKS, streak, stats, day, activeDays, rankOf };

@@ -429,18 +429,59 @@ function progressCard(compact) {
     }).join('')}</div>`;
 }
 
-async function showRank() {
-  const x = t(), rows = await lab.leaderboard();
-  const mine = rows.findIndex((u) => u.me), above = rows[mine - 1];
+// Podium (gdy są co najmniej 3 osoby) i lista pozostałych wierszy.
+function board(rows) {
+  const x = t(), medal = ['🥇', '🥈', '🥉'], podium = rows.length >= 3 && rows[0].pos === 1;
+  const row = (u) => `<div class="rankrow ${u.me ? 'me' : ''}"><b class="mut">${u.pos}</b><span class="bigavatar xs">${esc(u.name[0].toUpperCase())}</span><b class="grow">${esc(u.name)}</b>
+    <span class="mut small">${esc(x.ranks[u.rank])}</span><b class="xptext">${u.xp} XP</b></div>`;
+  return `${podium ? `<div class="podium">${rows.slice(0, 3).map((u, i) => `<div class="pod p${i + 1} ${u.me ? 'me' : ''}"><span class="medal">${medal[i]}</span>
+      <span class="bigavatar sm">${esc(u.name[0].toUpperCase())}</span><b>${esc(u.name)}</b><span class="mut small">${esc(x.ranks[u.rank])}</span><b class="xptext">${u.xp} XP</b></div>`).join('')}</div>` : ''}
+    <div class="list">${rows.slice(podium ? 3 : 0).map((u) => (u.gap ? '<div class="rankgap">⋯</div>' : '') + row(u)).join('')}</div>`;
+}
+
+// Komunikat pod tabelą: ile brakuje do osoby wyżej.
+function gapMsg(rows) {
+  const x = t(), mine = rows.findIndex((u) => u.me), above = rows[mine - 1];
+  if (mine < 0) return '';
   const gap = above ? above.xp - rows[mine].xp : 0;
-  const medal = ['🥇', '🥈', '🥉'];
-  page('rank', `<div class="panel"><h1>${x.rankTitle}</h1><p class="mut">${x.rankSub}</p>
-      ${rows.length >= 3 ? `<div class="podium">${rows.slice(0, 3).map((u, i) => `<div class="pod p${i + 1} ${u.me ? 'me' : ''}"><span class="medal">${medal[i]}</span>
-        <span class="bigavatar sm">${esc(u.name[0].toUpperCase())}</span><b>${esc(u.name)}</b><span class="mut small">${esc(x.ranks[u.rank])}</span><b class="xptext">${u.xp} XP</b></div>`).join('')}</div>` : ''}
-      <div class="list">${rows.slice(rows.length >= 3 ? 3 : 0).map((u) => `<div class="rankrow ${u.me ? 'me' : ''}"><b class="mut">${u.pos}</b><span class="bigavatar xs">${esc(u.name[0].toUpperCase())}</span><b class="grow">${esc(u.name)}</b>
-        <span class="mut small">${esc(x.ranks[u.rank])}</span><b class="xptext">${u.xp} XP</b></div>`).join('')}</div>
-      <p class="rankmsg">${above ? esc(gap ? x.rankGap(above.pos, above.name, gap) : x.rankTie(above.name)) : x.rankLead}</p></div>
-    <div class="two gap">${progressCard()}<div class="panel"><h2>${x.climbTitle}</h2><ul class="tips">${x.climbTips.map((s) => `<li>${esc(s)}</li>`).join('')}</ul></div></div>`);
+  return above ? esc(gap ? x.rankGap(above.pos, above.name, gap) : x.rankTie(above.name)) : x.rankLead;
+}
+
+async function showRank() {
+  const x = t(), { local, global: g } = await lab.leaderboard();
+  const climb = `<div class="two gap">${progressCard()}<div class="panel"><h2>${x.climbTitle}</h2><ul class="tips">${x.climbTips.map((s) => `<li>${esc(s)}</li>`).join('')}</ul></div></div>`;
+  const localPanel = (note = '') => `<div class="panel"><h1>${g.joined && !g.error ? x.rankLocalTitle : x.rankTitle}</h1><p class="mut">${x.rankSub}</p>${note}
+    ${board(local)}<p class="rankmsg">${gapMsg(local)}</p></div>`;
+
+  if (g.joined && !g.error) {
+    const inTop = g.rows.some((u) => u.me);
+    const rows = inTop || !g.me ? g.rows : [...g.rows, { ...g.me, gap: true }];
+    const share = g.me && g.total ? Math.max(1, Math.ceil((g.me.pos / g.total) * 100)) : null;
+    const where = !g.me ? x.globalSyncing : inTop ? x.globalTop10(g.me.pos, g.total) : x.globalWhere(g.me.pos, g.total, share);
+    page('rank', `<div class="panel"><div class="row globalhead"><h1 class="grow">${x.globalTitle}</h1><button class="ghost small" id="globalleave">${x.globalLeave}</button></div>
+        <p class="mut">${x.globalSub(g.total)}</p>${board(rows)}
+        <p class="rankmsg">${esc(where)}</p>${inTop ? `<p class="mut small">${gapMsg(rows)}</p>` : ''}</div>
+      ${local.length > 1 ? localPanel() : ''}${climb}`);
+    $('#globalleave').onclick = async () => {
+      if (!confirm(x.globalLeaveAsk)) return;
+      const r = await lab.joinGlobal(false);
+      if (r.error) alert(x.globalErr(r.error));
+      showRank();
+    };
+    return;
+  }
+
+  const join = g.configured && !g.joined ? `<div class="panel globaljoin"><h2>${x.globalTitle}</h2><p>${x.globalJoinText}</p>
+      <button class="btn" id="globaljoin">${x.globalJoin}</button><span class="mut small" id="globaljoinerr"></span></div>` : '';
+  const note = g.error ? `<p class="warnline">${esc(x.globalOffline(g.error))}</p>` : '';
+  page('rank', `${join}${localPanel(note)}${climb}`);
+  const btn = $('#globaljoin');
+  if (btn) btn.onclick = async () => {
+    btn.disabled = true; btn.textContent = x.globalJoining;
+    const r = await lab.joinGlobal(true);
+    if (r.error) { btn.disabled = false; btn.textContent = x.globalJoin; $('#globaljoinerr').textContent = x.globalErr(r.error); return; }
+    showRank();
+  };
 }
 
 // Statystyki: czas, skuteczność, wykres XP (SVG) i historia.
