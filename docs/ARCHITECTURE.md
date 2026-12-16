@@ -54,7 +54,7 @@ flowchart LR
 | `lab/updater.js` | checking, downloading and installing a new version from GitHub |
 | `lab/orchestrator.js` | the life cycle of the machines: Lima, base images, copies, the session, SOC |
 | `lab/store.js` | accounts, answers, XP, the streak, statistics, notes |
-| `lab/cloud.js`, `supabase/ranking.sql` | the optional global leaderboard in Supabase |
+| `lab/cloud.js`, `lab/cloud-config.json`, `supabase/ranking.sql` | the optional global leaderboard in Supabase |
 | `lab/content.js` | room content: lessons, questions, answers, hints |
 | `lab/map.js` | the roadmap: paths, modules, coming-soon rooms, the unlock threshold |
 | `lab/badges.js`, `lab/placement.js` | badges and the Fundamentals test |
@@ -204,7 +204,7 @@ The Lima machines are in `~/.lima/pa-*`.
 
 ### Global leaderboard
 
-The global leaderboard is optional. It works only when the app has the address and the public `anon` key of a Supabase project, and only for accounts that join it. The app then signs in anonymously and sends the account name, XP, number of tasks and streak. The rules in [`supabase/ranking.sql`](../supabase/ranking.sql) let each account change only its own row. The scores are sent by the app and are not checked on the server.
+The global leaderboard is optional. The address and the public key of the Supabase project are in [`lab/cloud-config.json`](../lab/cloud-config.json). This key is meant to be public: the rules in the database decide what it can do. Never put the `service_role` key or an `sb_secret_` key there. For tests you can use another project with the variables `ROOTLAB_SUPABASE_URL` and `ROOTLAB_SUPABASE_KEY`. Nothing is sent for accounts that have not joined. After joining, the app signs in anonymously and sends the account name, XP, number of tasks and streak. The rules in [`supabase/ranking.sql`](../supabase/ranking.sql) let each account change only its own row. The scores are sent by the app and are not checked on the server.
 
 ## Tests
 
