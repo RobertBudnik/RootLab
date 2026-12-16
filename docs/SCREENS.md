@@ -132,7 +132,7 @@ On the server there are folders with material for the case: `sprawy` (cases: the
 
 A table of the players on this computer, sorted by XP. Your row is highlighted and has the “You” tag. The leaderboard shows five places around you, so you see your closest rivals even when there are many accounts. Under the table you can see how much XP you need to move up, and a “How to climb” panel.
 
-When the global leaderboard is configured, you can join it on this screen. It shows the top ten players and your own place.
+You can also join the global leaderboard on this screen. It shows the top ten players and your own place.
 
 **How it works.** `showRank()` in `app.js` and `leaderboard()` in [`lab/store.js`](../lab/store.js). The ranks start at 0, 100, 300, 600, 1000 and 1400 XP: Newcomer, Adept, Scout, Junior Pentester, Pentester, Range Master. The global leaderboard is in [`lab/cloud.js`](../lab/cloud.js).
 
