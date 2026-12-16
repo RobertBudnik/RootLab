@@ -1,5 +1,5 @@
 'use strict';
-// Most między orkiestratorem a oknem: IPC, terminal (node-pty), zadania, sprzątanie przy wyjściu.
+// The bridge between the orchestrator and the window: IPC, the terminal (node-pty), tasks, cleanup on exit.
 const { app, ipcMain, dialog, powerMonitor, shell, nativeTheme, clipboard, Menu, BrowserWindow, Notification } = require('electron');
 const fs = require('fs');
 const path = require('path');
@@ -16,7 +16,7 @@ const { Cloud } = require('./cloud');
 const updater = require('./updater');
 const { openSites, closeSites, siteUrls } = require('./browser');
 
-const unpacked = (p) => p.replace('app.asar', 'app.asar.unpacked'); // limactl nie czyta z asar
+const unpacked = (p) => p.replace('app.asar', 'app.asar.unpacked'); // limactl cannot read from asar
 
 module.exports = function registerLab() {
   const lab = new Lab({ scenarioDir: unpacked(path.join(__dirname, 'scenarios', 'poligon')) });
@@ -28,24 +28,24 @@ module.exports = function registerLab() {
     nativeTheme.themeSource = settings.data.theme;
   };
   applySettings();
-  // Kliknięcie w przypomnienie: pokaż okno (na macOS mogło zostać zamknięte).
+  // Click on the reminder: show the window (on macOS it may have been closed).
   reminder.start({ store, settings, Notification, onClick: () => {
     const w = BrowserWindow.getAllWindows()[0];
     if (w) { if (w.isMinimized()) w.restore(); w.show(); w.focus(); } else app.emit('activate');
   } });
-  // Ranking globalny: wysyłka po zmianie XP (z opóźnieniem), odczyt przy wejściu na ekran rankingu.
+  // Global leaderboard: send after XP changes (with a delay), read when the leaderboard screen opens.
   const cloud = new Cloud();
   let syncTimer = null;
-  // Jedna operacja naraz: równoległe wysyłki mogłyby założyć dwie tożsamości dla jednego konta.
+  // One operation at a time: parallel requests could create two identities for one account.
   let queue = Promise.resolve();
   const inTurn = (fn) => { const p = queue.then(fn); queue = p.catch(() => {}); return p; };
-  // u to konto, dla którego zaczęła się operacja; w trakcie ktoś mógł się przelogować.
+  // u is the account for which the operation started; someone may have switched accounts since then.
   const keepIdentity = (u, identity) => { if (u.cloud && identity) store.setCloud({ ...u.cloud, ...identity }, u); };
   const pushNow = async () => {
     const u = store.user;
     if (!cloud.configured || !u?.cloud?.joined) return;
     const row = store.globalRow();
-    // Najpierw zapisz tożsamość: refresh token jest jednorazowy, a sama wysyłka może się nie udać.
+    // Save the identity first: the refresh token works only once, and the sending itself may fail.
     keepIdentity(u, (await cloud.session(u.cloud)).identity);
     await cloud.push(u.cloud, row);
   };
@@ -70,7 +70,7 @@ module.exports = function registerLab() {
       return { configured: true, joined: true, rows, me, total: Number(data?.total) || 0 };
     } catch (e) { return { configured: true, joined: true, error: e.message }; }
   };
-  const terms = new Map(); // id karty -> proces terminala
+  const terms = new Map(); // tab id -> terminal process
   let logLines = [];
 
   const send = (channel, data) => BrowserWindow.getAllWindows().forEach((w) => w.webContents.send(channel, data));
@@ -87,7 +87,7 @@ module.exports = function registerLab() {
 
   const state = () => ({ phase: lab.phase, preparing: lab.preparing, socBusy: !!lab.socBusy, error: lab.error, session: lab.readSession(), log: logLines, sites: siteUrls() });
 
-  // Konta: błędy walidacji wracają jako tekst, żeby pokazać je w formularzu.
+  // Accounts: validation errors come back as text, so that the form can show them.
   const account = () => ({ profile: store.profile(), paths: store.content(settings.data.lang), unlockShare: UNLOCK_SHARE, badgeDefs: badges.list(settings.data.lang), settings: settings.data, version: app.getVersion() });
   const attempt = (fn) => { try { fn(); return account(); } catch (e) { return { error: e.message }; } };
   ipcMain.handle('user:get', account);
@@ -114,7 +114,7 @@ module.exports = function registerLab() {
   ipcMain.handle('user:delete', (_e, pass) => {
     const c = store.cloud;
     const r = attempt(() => store.deleteAccount(pass));
-    if (!r.error && c?.id && cloud.configured) inTurn(() => cloud.remove(c)).catch(() => {}); // usuń też wpis z rankingu globalnego
+    if (!r.error && c?.id && cloud.configured) inTurn(() => cloud.remove(c)).catch(() => {}); // also remove the entry from the global leaderboard
     return r;
   });
   ipcMain.handle('placement:get', () => placement.questions(settings.data.lang));
@@ -124,7 +124,7 @@ module.exports = function registerLab() {
     return { ...result, ...account() };
   });
   ipcMain.handle('user:onboarded', () => attempt(() => store.onboarded()));
-  // Bez zwracania całego konta: okno zapisuje w trakcie pisania i nie powinno się przerysować.
+  // Do not return the whole account: the window saves while the user types and should not be drawn again.
   ipcMain.handle('user:note', (_e, roomId, text) => { try { store.note(roomId, text); return { ok: true }; } catch (e) { return { error: e.message }; } });
   ipcMain.handle('user:import', async () => {
     const { canceled, filePaths } = await dialog.showOpenDialog({ filters: [{ name: 'JSON', extensions: ['json'] }], properties: ['openFile'] });
@@ -135,7 +135,7 @@ module.exports = function registerLab() {
   });
   ipcMain.handle('settings:set', (_e, patch) => { settings.set(patch); applySettings(); return account(); });
   ipcMain.handle('app:update', async () => {
-    try { return await updater.check(); } catch { return null; } // brak internetu: bez komunikatu
+    try { return await updater.check(); } catch { return null; } // no internet: no message
   });
   ipcMain.handle('app:updateDownload', async () => {
     try { return { version: await updater.download((pct) => send('app:updateProgress', pct)) }; } catch (e) { return { error: e.message }; }
@@ -208,7 +208,7 @@ module.exports = function registerLab() {
   ipcMain.on('term:close', (_e, id) => closeTerm(id));
   ipcMain.handle('clip:read', () => clipboard.readText());
   ipcMain.handle('clip:write', (_e, text) => { clipboard.writeText(String(text)); });
-  // Menu pod prawym przyciskiem w terminalu; zwraca wybraną akcję.
+  // The right-click menu in the terminal; returns the chosen action.
   ipcMain.handle('term:menu', (e, labels, canCopy) => new Promise((resolve) => {
     let picked = null;
     const item = (key, extra = {}) => ({ label: labels[key], click: () => { picked = key; }, ...extra });
@@ -216,7 +216,7 @@ module.exports = function registerLab() {
       .popup({ window: BrowserWindow.fromWebContents(e.sender), callback: () => resolve(picked) });
   }));
 
-  // Po uśpieniu Maca licznik trzeba przeliczyć od nowa.
+  // After the Mac wakes up, the timer has to be calculated again.
   powerMonitor.on('resume', () => { const s = lab.readSession(); if (s && lab.phase === 'running') lab.arm(s.expiresAt); });
 
   let quitting = false;
@@ -232,7 +232,7 @@ module.exports = function registerLab() {
       .catch((err) => dialog.showErrorBox(lab.m('cleanupFail'), err.message));
   });
 
-  // Po starcie: posprzątaj po awarii, a na nowym komputerze buduj maszyny w tle.
+  // After the start: clean up after a crash, and on a new computer build the machines in the background.
   lab.recover()
     .then(() => lab.preflight())
     .then((pre) => { if (!process.env.ROOTLAB_NO_PREPARE && pre.ok && !(pre.built && pre.limactl) && lab.phase === 'idle') lab.prepare().catch(() => send('lab:change')); })

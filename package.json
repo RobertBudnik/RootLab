@@ -2,14 +2,14 @@
   "name": "rootlab",
   "version": "1.15.0",
   "license": "GPL-3.0-or-later",
-  "description": "RootLab - nauka pentestingu na prawdziwych maszynach, lokalnie",
+  "description": "RootLab - learn pentesting on real machines, locally",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
     "dist": "electron-builder --mac",
-    "przygotuj": "bash skrypty/przygotuj-maca.sh",
-    "aktualizuj": "git pull --ff-only origin main && npm ci",
-    "wydanie": "bash skrypty/wydanie.sh",
+    "setup": "bash scripts/setup-mac.sh",
+    "update": "git pull --ff-only origin main && npm ci",
+    "release": "bash scripts/release.sh",
     "postinstall": "chmod +x node_modules/node-pty/prebuilds/darwin-*/spawn-helper"
   },
   "devDependencies": {

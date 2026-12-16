@@ -1,5 +1,5 @@
 'use strict';
-// Orkiestrator laboratorium: Lima (vz) + dwie VM. Bez zależności, działa w Electronie i z CLI.
+// The lab orchestrator: Lima (vz) + two VMs. No dependencies, works in Electron and from the CLI.
 const { spawn } = require('child_process');
 const crypto = require('crypto');
 const { EventEmitter } = require('events');
@@ -8,24 +8,24 @@ const os = require('os');
 const path = require('path');
 const MESSAGES = require('./messages');
 
-const OWNER = 'pentest-academy';          // musi zgadzać się z param.paOwner w szablonach
+const OWNER = 'pentest-academy';          // must match param.paOwner in the templates
 const ROLES = ['target', 'attacker'];
-const EXTRA = ['soc'];                     // budowane dopiero, gdy pokój ich potrzebuje
+const EXTRA = ['soc'];                     // built only when a room needs them
 const ALL = [...ROLES, ...EXTRA];
-const base = (role) => `pa-base-${role}`; // zbudowana raz, zostaje na dysku
-const lab = (role) => `pa-lab-${role}`;   // kopia robocza, kasowana po labie
+const base = (role) => `pa-base-${role}`; // built once, stays on the disk
+const lab = (role) => `pa-lab-${role}`;   // working copy, deleted after the lab
 const HOUR = 60 * 60 * 1000;
 const SESSION_MS = 2 * HOUR;
 const EXTEND_MS = 1 * HOUR;
 const MIN_FREE_GB = 20;
 const MIN_RAM_GB = 8;
-const MIN_MACOS = 13.5; // wymagane przez vmType vz
-// Oficjalne wydanie Limy - instalowane do folderu aplikacji, bez Homebrew i bez hasła administratora.
+const MIN_MACOS = 13.5; // required by vmType vz
+// Official Lima release, installed into the app folder, without Homebrew and without an administrator password.
 const LIMA_VERSION = '2.3.1';
 const LIMA_URL = `https://github.com/lima-vm/lima/releases/download/v${LIMA_VERSION}/lima-${LIMA_VERSION}-Darwin-arm64.tar.gz`;
 const LIMA_SHA256 = '79d2b6c357cfd1c4a93ead440d7f545c5b5e159d1c2090c4a2b418cfa4198bc1';
 
-// Serwery usuwają starsze wydania obrazów. Wtedy bierzemy aktualny, z sumą z oficjalnej listy.
+// Servers remove older image releases. In that case we use the current one, with the checksum from the official list.
 const FALLBACK_IMAGES = {
   target: { dir: 'https://cloud-images.ubuntu.com/releases/noble/release/', sums: 'SHA256SUMS', algo: 'sha256', file: 'ubuntu-24.04-server-cloudimg-arm64.img' },
   soc: { dir: 'https://cloud-images.ubuntu.com/releases/noble/release/', sums: 'SHA256SUMS', algo: 'sha256', file: 'ubuntu-24.04-server-cloudimg-arm64.img' },
@@ -55,7 +55,7 @@ class Lab extends EventEmitter {
     this.socJob = null;
   }
 
-  // Systemowa Lima ma pierwszeństwo; inaczej ta pobrana przez aplikację.
+  // Lima installed in the system comes first; otherwise the one downloaded by the app.
   limaBin() {
     return findBin('limactl') || findBin('limactl', [path.join(this.dataDir, 'lima', 'bin')]);
   }
@@ -79,7 +79,7 @@ class Lab extends EventEmitter {
       child.on('close', (code) => {
         this.children.delete(child);
         if (code === 0 || allowFail) return resolve({ code, stdout, stderr });
-        reject(new Error(`${path.basename(cmd)} ${args.join(' ')} → kod ${code}\n${stderr.trim()}`));
+        reject(new Error(`${path.basename(cmd)} ${args.join(' ')} → code ${code}\n${stderr.trim()}`));
       });
     });
   }
@@ -131,7 +131,7 @@ class Lab extends EventEmitter {
     return stdout.split('\n').filter((l) => l.startsWith('{')).map((l) => JSON.parse(l));
   }
 
-  // Kasować wolno tylko instancje z naszą nazwą ORAZ naszym znacznikiem w konfiguracji.
+  // We may delete only instances with our name AND our mark in the configuration.
   isOwned(inst) {
     return /^pa-(base|lab)-/.test(inst.name) && inst.config?.param?.paOwner === OWNER;
   }
@@ -163,13 +163,13 @@ class Lab extends EventEmitter {
     fs.rmSync(this.sessionFile, { force: true });
   }
 
-  // Zwraca ścieżkę szablonu: oryginał, a gdy przypiętego obrazu już nie ma - kopię z aktualnym.
+  // Returns the path of the template: the original, or a copy with the current image when the pinned one is gone.
   async template(role) {
     const original = path.join(this.scenarioDir, `${role}.yaml`);
     const text = fs.readFileSync(original, 'utf8');
     const url = text.match(/location: "(https:[^"]+)"/)[1];
     const head = await fetch(url, { method: 'HEAD' }).catch(() => null);
-    if (head?.status !== 404) return original; // brak sieci: Lima może mieć obraz w cache
+    if (head?.status !== 404) return original; // no network: Lima may have the image in its cache
     const f = FALLBACK_IMAGES[role];
     const res = await fetch(f.dir + f.sums);
     const sum = res.ok && (await res.text()).split('\n').map((l) => l.trim().split(/\s+\*?/)).find(([, name]) => name === f.file)?.[0];
@@ -182,10 +182,10 @@ class Lab extends EventEmitter {
     return patched;
   }
 
-  // Obraz bazowy jest gotowy dopiero, gdy provisioning zostawił znacznik i VM została zatrzymana.
+  // A base image is ready only when provisioning has left its mark and the VM has been stopped.
   baseReadyFile(role) { return path.join(this.dataDir, `${base(role)}.ready`); }
 
-  // Odcisk szablonu i dołączonych plików: po aktualizacji aplikacji baza budowana jest od nowa.
+  // Fingerprint of the template and the files it includes: after an app update the base is built again if it changed.
   fingerprint(role) {
     const text = fs.readFileSync(path.join(this.scenarioDir, `${role}.yaml`), 'utf8');
     const hash = crypto.createHash('sha256').update(text);
@@ -201,8 +201,8 @@ class Lab extends EventEmitter {
     const name = base(role);
     const inst = await this.find(name);
     if (inst && this.baseReady(role)) return;
-    await this.remove(lab(role)); // kopia ze starej bazy
-    if (inst) await this.remove(name); // niedokończona albo nieaktualna - od zera
+    await this.remove(lab(role)); // a copy of the old base
+    if (inst) await this.remove(name); // unfinished or out of date: start from zero
     this.checkCancel();
     this.log(this.m('building', role));
     const t0 = Date.now();
@@ -218,7 +218,7 @@ class Lab extends EventEmitter {
     this.log(this.m('baseReady', role, Math.round((Date.now() - t0) / 1000)));
   }
 
-  // Buduje maszyny bazowe w tle, bez uruchamiania labu.
+  // Builds the base machines in the background, without starting the lab.
   prepare() {
     if (this.job) return this.job;
     this.cancelled = false;
@@ -239,14 +239,14 @@ class Lab extends EventEmitter {
     this.log(this.m('prepared'));
   }
 
-  // Sprząta i startuje od nowa; pełna naprawa przebudowuje też maszyny bazowe.
+  // Cleans up and starts again; a full repair also rebuilds the base machines.
   async repair(full) {
     if (full && !(await fetch(LIMA_URL, { method: 'HEAD' }).catch(() => null))) throw new Error(this.m('offline'));
     if (full) await this.removeAll(); else await this.destroy();
     return this.start();
   }
 
-  // Usuwa wszystkie maszyny tej aplikacji (kopie i bazy). Cudzych nie rusza.
+  // Removes all machines of this app (copies and bases). Does not touch other people's machines.
   async removeAll() {
     await this.destroy();
     if (!this.limaBin()) return;
@@ -257,7 +257,7 @@ class Lab extends EventEmitter {
     this.emit('change');
   }
 
-  // Miejsce zajęte przez maszyny aplikacji i pobraną przez nią Limę, w GB.
+  // Space used by the app's machines and by the Lima it downloaded, in GB.
   async diskUsage() {
     const dirs = this.limaBin() ? (await this.list()).filter((i) => this.isOwned(i)).map((i) => i.dir) : [];
     dirs.push(path.join(this.dataDir, 'lima'));
@@ -290,14 +290,14 @@ class Lab extends EventEmitter {
     for (const role of ROLES) {
       this.checkCancel();
       const existing = await this.find(lab(role));
-      // Na Macach z 8 GB maszyny dostają mniej pamięci.
+      // On Macs with 8 GB the machines get less memory.
       const small = pre.ramGb < 12 ? [`--memory=${role === 'attacker' ? 2 : 1}`] : [];
       if (!existing) await this.limactl(['clone', ...small, base(role), lab(role)]);
       if (existing?.status !== 'Running') await this.limactl(['start', '--timeout=10m', lab(role)]);
     }
     this.checkCancel();
     const targetIp = await this.verify();
-    await this.shell(lab('attacker'), 'touch ~/.hushlogin'); // bez angielskiego banera w terminalu
+    await this.shell(lab('attacker'), 'touch ~/.hushlogin'); // no English banner in the terminal
     await this.attackerTools();
     await this.nmapHint('target');
     const prev = this.readSession();
@@ -309,8 +309,8 @@ class Lab extends EventEmitter {
     return session;
   }
 
-  // Narzędzia kursu na maszynie atakującej. Kopiowane przy każdym starcie, żeby nie przebudowywać
-  // obrazu z narzędziami Kali (kilka GB) dla jednego skryptu.
+  // Course tools on the attacker machine. Copied at every start, so that one script does not force
+  // a rebuild of the image with Kali tools (several GB).
   async attackerTools() {
     const name = lab('attacker');
     await this.limactl(['copy', path.join(this.scenarioDir, 'raport-testu.py'), `${name}:/tmp/raport-testu.py`], { quiet: true });
@@ -318,9 +318,9 @@ class Lab extends EventEmitter {
       + ' && mkdir -p ~/raport && raport-testu --szablon > ~/raport/szablon.md');
   }
 
-  // Cel i SOC nie mają nmapa. Kto zostanie tam po SSH, dostaje wskazówkę, gdzie skanować, zamiast
-  // "command not found" i rady "sudo apt install nmap" z hasłem, którego nie zna. Też przy każdym
-  // starcie, żeby nie przebudowywać baz.
+  // The target and SOC do not have nmap. A learner who stays there after SSH gets a hint where to scan,
+  // instead of "command not found" and the advice "sudo apt install nmap", which asks for a password
+  // they do not know. Also copied at every start, so that the bases are not rebuilt.
   async nmapHint(role) {
     const name = lab(role);
     for (const f of ['nmap-wskazowka.sh', 'nmap-wskazowka-sudo.sh']) {
@@ -331,7 +331,7 @@ class Lab extends EventEmitter {
       + ' && rm -f /tmp/nmap-wskazowka.sh /tmp/nmap-wskazowka-sudo.sh');
   }
 
-  // Serwer SOC: dokładany do działającego labu. Pierwszy raz buduje bazę (kilka minut).
+  // The SOC server: added to a running lab. The first time it builds the base (a few minutes).
   enableSoc() {
     if (this.phase !== 'running') return Promise.reject(new Error(this.m('noLab')));
     if (!this.socJob) {
@@ -346,7 +346,7 @@ class Lab extends EventEmitter {
 
   async doSoc() {
     const t0 = Date.now();
-    // Adres w sesji nie wystarczy: maszyna mogła się zatrzymać albo zniknąć.
+    // The address in the session is not enough: the machine may have stopped or disappeared.
     if (this.readSession()?.socIp && (await this.find(lab('soc')))?.status === 'Running') return this.readSession();
     await this.ensureBase('soc');
     this.checkCancel();
@@ -356,7 +356,7 @@ class Lab extends EventEmitter {
     this.checkCancel();
     const socIp = await this.labIp('soc');
     await this.nmapHint('soc');
-    // Cel wysyła wszystkie swoje logi do SOC (TCP 514): tak kursant widzi własne ślady.
+    // The target sends all its logs to SOC (TCP 514): this way learners see their own traces.
     await this.shell(lab('target'), `echo '*.* @@${socIp}:514' | sudo tee /etc/rsyslog.d/90-pa-soc.conf >/dev/null && sudo systemctl restart rsyslog`);
     const s = { ...this.readSession(), socIp };
     this.writeSession(s);
@@ -369,7 +369,7 @@ class Lab extends EventEmitter {
     return stdout.trim().split('\n')[0];
   }
 
-  // Sprawdza z maszyny atakującej, że DVWA odpowiada na celu.
+  // Checks from the attacker machine that DVWA answers on the target.
   async verify() {
     const ip = await this.labIp('target');
     for (let i = 0; i < 30; i++) {
@@ -400,7 +400,7 @@ class Lab extends EventEmitter {
     return s;
   }
 
-  // "Zakończ i usuń": kopie robocze (i niedokończone bazy). Gotowe bazy zostają.
+  // "End and remove": working copies (and unfinished bases). Finished bases stay.
   async destroy() {
     this.cancelled = true;
     for (const c of this.children) c.kill('SIGINT');
@@ -419,7 +419,7 @@ class Lab extends EventEmitter {
     }
   }
 
-  // Po starcie aplikacji: przywróć licznik albo posprzątaj po awarii / upływie czasu.
+  // After the app starts: bring back the timer, or clean up after a crash or when the time is up.
   async recover() {
     if (!this.limaBin()) return;
     const s = this.readSession();
@@ -429,7 +429,7 @@ class Lab extends EventEmitter {
       this.arm(s.expiresAt);
       this.setPhase('running');
     } else {
-      // Tylko kopie labu: bazę może właśnie budować inny proces, a niedokończoną i tak przebuduje ensureBase.
+      // Only the lab copies: another process may be building a base right now, and ensureBase rebuilds an unfinished one anyway.
       for (const role of ALL) await this.remove(lab(role));
       this.clearSession();
     }
@@ -445,9 +445,9 @@ class Lab extends EventEmitter {
     };
   }
 
-  // Polecenie dla terminala SSH do maszyny atakującej.
+  // The command for the SSH terminal to the attacker machine.
   terminalCommand() {
-    // cd w gościu: katalog domowy w Limie to np. /home/student.guest, nie /home/student.
+    // cd in the guest: the home folder in Lima is e.g. /home/student.guest, not /home/student.
     return { file: this.limaBin(), args: ['shell', '--workdir', '/', lab('attacker'), 'bash', '-c', 'cd && exec bash -l'] };
   }
 }

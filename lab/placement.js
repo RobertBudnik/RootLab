@@ -1,5 +1,5 @@
 'use strict';
-// Test z Podstaw: zdany otwiera ścieżki wymagające Podstaw bez robienia 80% zadań. Pierwsza odpowiedź jest poprawna.
+// The Fundamentals test: passing it opens the paths that need the Fundamentals, without doing 80% of the tasks. The first answer is the correct one.
 const QUESTIONS = [
   { pl: ['Które polecenie pokaże też ukryte pliki w katalogu?', 'ls -la', 'cd -a', 'cat -l', 'pwd -a'],
     en: ['Which command also shows hidden files in a directory?', 'ls -la', 'cd -a', 'cat -l', 'pwd -a'] },
@@ -20,7 +20,7 @@ const QUESTIONS = [
 ];
 const PASS = 7;
 
-// Pytania z przetasowanymi odpowiedziami; okno nie dostaje informacji, która jest dobra.
+// Questions with shuffled answers; the window is not told which one is correct.
 function questions(lang) {
   return QUESTIONS.map((q, i) => {
     const [text, ...options] = q[lang] || q.pl;
@@ -28,7 +28,7 @@ function questions(lang) {
   });
 }
 
-// answers: { indeks pytania: tekst wybranej odpowiedzi }
+// answers: { question index: text of the chosen answer }
 function grade(answers, lang) {
   const score = QUESTIONS.filter((q, i) => (q[lang] || q.pl)[1] === answers?.[i]).length;
   return { score, total: QUESTIONS.length, passed: score >= PASS, pass: PASS };

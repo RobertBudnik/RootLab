@@ -14,10 +14,10 @@ function create() {
   win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
 }
 app.whenReady().then(() => {
-  // Motyw z ustawień przed otwarciem okna, żeby nie mignął zły kolor.
+  // Theme from settings before the window opens, so that the wrong colour does not flash.
   nativeTheme.themeSource = new Settings(path.join(os.homedir(), 'Library', 'Application Support', 'pentest-academy-lab'), app.getLocale()).data.theme;
   if (process.platform === 'darwin' && app.dock) app.dock.setIcon(path.join(__dirname, 'build', 'icon.png'));
-  // Menu bez systemowego powiększania: Cmd+plus/minus/0 zmienia czcionkę terminala.
+  // Menu without the system zoom: Cmd+plus/minus/0 changes the terminal font.
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     { role: 'appMenu' },
     { role: 'editMenu' },

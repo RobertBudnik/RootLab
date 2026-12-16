@@ -1,7 +1,7 @@
 'use strict';
-// Ranking globalny w Supabase. Bez biblioteki: Auth i PostgREST przez fetch.
-// Każde konto lokalne ma własną anonimową tożsamość w Supabase (id + refresh token w konta.json).
-// Wysyłamy tylko: nazwę konta, XP, liczbę zadań i serię. Klucz to klucz anon, publiczny z założenia.
+// Global leaderboard in Supabase. No library: Auth and PostgREST through fetch.
+// Every local account has its own anonymous identity in Supabase (id + refresh token in konta.json).
+// We send only: the account name, XP, number of tasks and streak. The key is the anon key, which is public by design.
 const fs = require('fs');
 const path = require('path');
 
@@ -18,7 +18,7 @@ class Cloud {
     this.url = String(url || '').replace(/\/+$/, '');
     this.key = String(key || '');
     this.fetch = fetchImpl;
-    this.tokens = new Map(); // id tożsamości -> { access, exp }
+    this.tokens = new Map(); // identity id -> { access, exp }
   }
 
   get configured() { return /^https:\/\/|^http:\/\/(127\.0\.0\.1|localhost)[:/]/.test(this.url) && this.key.length > 20; }
@@ -47,7 +47,7 @@ class Cloud {
     return { id: auth.user.id, refresh: auth.refresh_token };
   }
 
-  // Zwraca { identity, token }. identity to to, co trzeba zapisać przy koncie (może się zmienić po odświeżeniu).
+  // Returns { identity, token }. identity is what has to be saved with the account (it can change after a refresh).
   async session(identity) {
     if (identity?.id) {
       const t = this.tokens.get(identity.id);
@@ -56,7 +56,7 @@ class Cloud {
         const auth = await this.call('POST', '/auth/v1/token?grant_type=refresh_token', { body: { refresh_token: identity.refresh } });
         return { identity: this.remember(auth), token: auth.access_token };
       } catch (e) {
-        if (![400, 401, 403].includes(e.status)) throw e; // sieć albo limit zapytań: spróbuj później, nie zakładaj nowej tożsamości
+        if (![400, 401, 403].includes(e.status)) throw e; // network or rate limit: try later, do not create a new identity
       }
     }
     const auth = await this.call('POST', '/auth/v1/signup', { body: { data: {} } });

@@ -1,7 +1,7 @@
-// Ikony liniowe: jeden zestaw na całą aplikację. Kolor dziedziczą przez currentColor, a grubość linii
-// jest stała (1.6 px) niezależnie od rozmiaru, tak jak w projekcie w Figmie.
+// Line icons: one set for the whole app. They take their colour from currentColor, and the line width
+// is constant (1.6 px) at every size, just like in the Figma design.
 (() => {
-  // nazwa: [bok viewBox, ...ścieżki]
+  // name: [viewBox side, ...paths]
   const ICONS = {
     'checkmark': [14, 'M2.91667 7.29167L5.54167 9.91667L11.0833 4.08333'],
     'clock': [20, 'M17.0833 10C17.0833 13.912 13.912 17.0833 10 17.0833C6.08798 17.0833 2.91667 13.912 2.91667 10C2.91667 6.08798 6.08798 2.91667 10 2.91667C13.912 2.91667 17.0833 6.08798 17.0833 10Z', 'M10 6.25V10L12.5 11.6667'],
@@ -17,7 +17,7 @@
     'trophy': [18, 'M5.25 3H12.75V6C12.75 6.99456 12.3549 7.94839 11.6517 8.65165C10.9484 9.35491 9.99456 9.75 9 9.75C8.00544 9.75 7.05161 9.35491 6.34835 8.65165C5.64509 7.94839 5.25 6.99456 5.25 6V3Z', 'M5.25 3.75H3C2.64076 4.10421 2.411 4.56888 2.34759 5.06938C2.28419 5.56988 2.39083 6.07716 2.6504 6.50976C2.90996 6.94237 3.30738 7.27518 3.77883 7.45477C4.25028 7.63435 4.76841 7.65028 5.25 7.5M12.75 3.75H15C15.3592 4.10421 15.589 4.56888 15.6524 5.06938C15.7158 5.56988 15.6092 6.07716 15.3496 6.50976C15.09 6.94237 14.6926 7.27518 14.2212 7.45477C13.7497 7.63435 13.2316 7.65028 12.75 7.5', 'M9 9.75V12M9 12H7.5H6.75L6 15H6.75H11.25L10.5 12H9Z'],
     'user': [18, 'M11.55 6C11.55 7.40833 10.4083 8.55 9 8.55C7.59167 8.55 6.45 7.40833 6.45 6C6.45 4.59167 7.59167 3.45 9 3.45C10.4083 3.45 11.55 4.59167 11.55 6Z', 'M3.75 15C3.75 12.3 6 10.5 9 10.5C12 10.5 14.25 12.3 14.25 15'],
     'chevron-right': [24, 'M9 6L15 12L9 18'],
-    // Poniższych nie ma w Figmie: dorysowane w tym samym stylu.
+    // The icons below are not in Figma: they were drawn in the same style.
     'arrow-left': [24, 'M20 12H4M10 6L4 12L10 18'],
     'arrow-right': [24, 'M4 12H20M14 6L20 12L14 18'],
     'chevron-down': [24, 'M5 9L12 16L19 9'],
@@ -37,6 +37,6 @@
     const [box, ...paths] = ICONS[name] || ICONS.flag;
     return `<svg class="icon" width="${size}" height="${size}" viewBox="0 0 ${box} ${box}" aria-hidden="true">${paths.map((d) => `<path d="${d}"/>`).join('')}</svg>`;
   };
-  // Statyczne miejsca w index.html: <span data-icon="nazwa" data-size="18">.
+  // Fixed places in index.html: <span data-icon="name" data-size="18">.
   document.querySelectorAll('[data-icon]').forEach((el) => { el.innerHTML = window.icon(el.dataset.icon, el.dataset.size || 18); });
 })();

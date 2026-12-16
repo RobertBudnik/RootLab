@@ -1,6 +1,6 @@
 'use strict';
-// Mapa drogi: ścieżki kariery -> moduły -> pokoje. Pokój może być w kilku ścieżkach (postęp liczy się raz).
-// Pokój bez treści w content.js to zapowiedź: [id, tytuł PL, tytuł EN] i znacznik "wkrótce".
+// The roadmap: career paths -> modules -> rooms. A room can be in several paths (its progress counts once).
+// A room without content in content.js is a coming-soon entry: [id, title PL, title EN] and the "soon" mark.
 const soon = (id, pl, en) => ({ id, soon: { pl, en } });
 
 const MAP = [
@@ -55,7 +55,7 @@ const MAP = [
   },
 ];
 
-// Ile zadań ścieżki wymaganej trzeba zrobić, żeby otworzyć następną.
+// How much of the required path has to be done to open the next one.
 const UNLOCK_SHARE = 0.8;
 
 module.exports = { MAP, UNLOCK_SHARE };

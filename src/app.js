@@ -1,4 +1,4 @@
-// Interfejs: logowanie, ścieżki, pokoje, ranking, profil, ustawienia. Treść i postępy trzyma proces główny.
+// Interface: sign-in, paths, rooms, leaderboard, profile, settings. The main process keeps the content and progress.
 (() => {
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => document.querySelectorAll(s);
@@ -13,18 +13,18 @@ window.T = () => I18N[settings.lang] || I18N.pl;
 const t = () => window.T();
 const errorText = (code) => t().errors[code] || code;
 
-// Pokój może być w kilku ścieżkach: lista bez powtórzeń.
+// A room can be in several paths: a list without duplicates.
 const rooms = () => [...new Map(paths.flatMap((p) => p.rooms).map((r) => [r.id, r])).values()];
 const pathOf = (id) => (currentPath?.rooms.some((r) => r.id === id) ? currentPath : paths.find((p) => p.rooms.some((r) => r.id === id)));
 const solved = (id) => profile.solved.includes(id);
 const done = (tasks) => tasks.filter((x) => solved(x.id)).length;
 const pct = (n, all) => (all ? Math.round((n / all) * 100) : 0);
 const bar = (n, all) => `<div class="bar"><i data-w="${pct(n, all)}"></i></div>`;
-// Szerokość paska ustawiana z JS.
-// Ścieżka zablokowana, dopóki nie ma określonej części zadań ze ścieżki wymaganej.
+// The width of the bar is set from JS.
+// A path is locked until a certain part of the tasks in the required path is done.
 const PATH_ICON = { podstawy: 'puzzle', pentester: 'swords', soc: 'shield', forensics: 'magnifier' };
 const pathIcon = (p) => PATH_ICON[p?.id] || 'compass';
-// Odznaki mają w lab/badges.js identyfikatory; tu dostają ikonę liniową.
+// Badges have identifiers in lab/badges.js; here they get a line icon.
 const BADGE_ICON = { flaga: 'flag', pokoj: 'door', piec: 'checkmark', dziesiec: 'trophy', czysto: 'compass', seria7: 'clock', seria30: 'clock', xp500: 'star', xp1000: 'star',
   test: 'checkmark', sowa: 'moon', soc: 'shield', 'sciezka-podstawy': 'puzzle', 'sciezka-pentester': 'swords', 'sciezka-soc': 'shield', 'sciezka-forensics': 'magnifier' };
 const badgeIcon = (id) => BADGE_ICON[id] || 'flag';
@@ -41,7 +41,7 @@ const locked = (p) => {
 };
 const paint = () => $$('.bar i[data-w]').forEach((i) => { i.style.width = `${i.dataset.w}%`; });
 
-// Okienko w rogu: nowa odznaka.
+// A small window in the corner: a new badge.
 function badgeToast(id) {
   const b = badgeDefs.find((d) => d.id === id);
   if (!b) return;
@@ -54,7 +54,7 @@ function badgeToast(id) {
   setTimeout(() => el.remove(), 4800);
 }
 
-// Lista odznak: najpierw zdobyte.
+// List of badges: earned ones first.
 function badgesPanel() {
   const x = t(), got = new Set(profile.badges);
   const list = [...badgeDefs].sort((a, b) => got.has(b.id) - got.has(a.id));
@@ -81,7 +81,7 @@ function apply(data) {
   if (data.version) version = data.version;
 }
 
-// Napisy elementów zapisanych na stałe w index.html.
+// Texts of the elements that are fixed in index.html.
 function statics() {
   const x = t();
   document.documentElement.lang = settings.lang;
@@ -113,7 +113,7 @@ function shell() {
   $('#avatar').title = t().nav.profile;
   const tab = view === 'path' || view === 'room' ? 'learn' : view === 'stats' ? 'profile' : view;
   $$('#side nav button').forEach((b) => b.classList.toggle('on', b.dataset.view === tab));
-  // Pokój i test zajmują całe okno, bez paska bocznego.
+  // A room and the test use the whole window, without the sidebar.
   $('#side').hidden = view === 'room' || view === 'placement';
   $('#page').classList.toggle('full', view === 'placement');
   $('#page').hidden = view === 'room';
@@ -133,7 +133,7 @@ function page(name, html) {
 
 const note = () => (settings.lang === 'pl' ? '' : `<p class="mut small">${esc(t().polishOnly)}</p>`);
 
-// Pokój ostatnio ruszany, a gdy go brak, pierwszy niedokończony w otwartych ścieżkach na poziomie gracza.
+// The room used last, or if there is none, the first unfinished one in the open paths at the player's level.
 function nextRoom() {
   const unfinished = (r) => done(r.tasks) < r.tasks.length;
   const last = rooms().find((r) => r.tasks.some((x) => x.id === profile.last));
@@ -142,7 +142,7 @@ function nextRoom() {
   return open.filter((p) => p.tier === profile.tier).flatMap((p) => p.rooms).find(unfinished) || open.flatMap((p) => p.rooms).find(unfinished);
 }
 
-// Wiersz mapy drogi: ścieżka z postępem, blokadą i znacznikiem „tu jesteś”.
+// A row of the roadmap: a path with its progress, lock and the “you are here” tag.
 function pathRow(p, here) {
   const x = t(), lock = locked(p), fin = p.rooms.filter(roomDone).length;
   return `<button class="line pathline ${lock ? 'off' : ''} ${here ? 'on' : ''}" data-path="${p.id}">
@@ -152,7 +152,7 @@ function pathRow(p, here) {
     <span class="side">${fin} / ${x.rooms(p.rooms.length)}${bar(fin, p.rooms.length)}</span></button>`;
 }
 
-// Pasek czterech liczb: ranga, XP, seria, ukończone pokoje.
+// A strip with four numbers: rank, XP, streak, finished rooms.
 function quickStats() {
   const x = t(), all = rooms();
   return `<div class="strip">
@@ -162,7 +162,7 @@ function quickStats() {
     <div><span class="caps">${x.roomsWord}</span><b>${all.filter(roomDone).length} / ${all.length}</b></div></div>`;
 }
 
-// Szukanie bez polskich znaków i wielkości liter: „łamanie” znajdzie „lamanie”.
+// Search without Polish characters and letter case: “łamanie” finds “lamanie”.
 const fold = (s) => String(s).toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/ł/g, 'l');
 const roomText = (r) => fold([r.title, ...r.sections.map((s) => s.title), ...r.tasks.map((q) => q.question), pathOf(r.id)?.title || '', profile.notes?.[r.id]?.text || ''].join(' '));
 
@@ -186,7 +186,7 @@ function searchResults() {
   }).join('')}</div>`;
 }
 
-// Wyniki odświeżane bez przerysowania strony, żeby pole wyszukiwania nie traciło kursora.
+// Results are refreshed without drawing the page again, so that the search field does not lose the cursor.
 function refreshSearch() {
   const active = filter.q.trim() || filter.mode !== 'all';
   $('#results').innerHTML = active ? searchResults() : '';
@@ -252,7 +252,7 @@ function showPath(id) {
   if ($('#placement')) $('#placement').onclick = () => showPlacement(p.id);
 }
 
-// Test z Podstaw: jedno pytanie na ekranie, wynik całości sprawdza proces główny po ostatnim.
+// The Fundamentals test: one question per screen, the main process grades everything after the last one.
 async function showPlacement(backTo) {
   const x = t(), qs = await lab.placement(), answers = {};
   let i = 0;
@@ -292,7 +292,7 @@ function question(q, n, fill) {
   </div>`;
 }
 
-// Pokoje SOC potrzebują trzeciej maszyny: przycisk, a przy pierwszym razie informacja o budowie.
+// SOC rooms need a third machine: a button, and the first time also information about the build.
 function socNote(r) {
   if (r.machine !== 'soc') return '';
   const x = t();
@@ -302,7 +302,7 @@ function socNote(r) {
   return `<div class="card socnote"><p>${x.socIntro}</p><button class="btn" id="socstart">${x.socStart}</button></div>`;
 }
 
-// Notatki: zapis chwilę po ostatnim naciśnięciu klawisza, a od razu przy wyjściu z pokoju.
+// Notes: saved shortly after the last key press, and at once when leaving the room.
 let notePending = null, noteTimer = null;
 async function flushNote() {
   clearTimeout(noteTimer);
@@ -325,7 +325,7 @@ function notesPanel(r) {
 function roomPane() {
   const x = t(), r = rooms().find((y) => y.id === roomId), p = pathOf(roomId);
   const fill = (s) => s.replaceAll('{IP}', ip || x.targetPlaceholder).replaceAll('{SOC}', socIp || x.socPlaceholder);
-  // Zachowaj wpisany tekst i komunikaty przy przerysowaniu.
+  // Keep the typed text and messages when the room is drawn again.
   const typed = {}, errors = {};
   $$('#roompane [data-task]').forEach((c) => {
     const input = c.querySelector('input');
@@ -401,7 +401,7 @@ function roomPane() {
   paint();
 }
 
-// Koniec pokoju: zdobyte XP, podpowiedzi i jeden wyraźny przycisk dalej.
+// End of a room: earned XP, hints and one clear button to go on.
 function finished(r) {
   const x = t(), all = rooms(), p = pathOf(r.id);
   const inPath = p.rooms.slice(p.rooms.findIndex((y) => y.id === r.id) + 1).find((y) => done(y.tasks) < y.tasks.length);
@@ -425,7 +425,7 @@ function openRoom(id) {
   LabPane.show(true);
 }
 
-// Seria: bieżący tydzień dzień po dniu.
+// Streak: the current week day by day.
 function weekCard() {
   const x = t();
   return `<div class="card"><div class="between"><h3>${x.streak(x.days(profile.streak))}</h3></div>
@@ -433,7 +433,7 @@ function weekCard() {
     <span class="mut small">${x.dayOff}</span></div>`;
 }
 
-// Tabela rankingu; wiersz gracza jest podświetlony.
+// The leaderboard table; the player's row is highlighted.
 function board(rows) {
   const x = t();
   return `<div class="rows"><div class="rank th caps"><span>#</span><span>${x.userWord}</span><span>${x.rankWord}</span><span>XP</span></div>
@@ -441,7 +441,7 @@ function board(rows) {
       <span class="name">${esc(u.name)}${u.me ? `<span class="tag">${x.youWord}</span>` : ''}</span><span class="r">${esc(x.ranks[u.rank])}</span><b>${u.xp}</b></div>`).join('')}</div>`;
 }
 
-// Komunikat pod tabelą: ile brakuje do osoby wyżej.
+// The message under the table: how much is missing to the person above.
 function gapMsg(rows) {
   const x = t(), mine = rows.findIndex((u) => u.me), above = rows[mine - 1];
   if (mine < 0) return '';
@@ -484,7 +484,7 @@ async function showRank() {
   $$('[data-rank]').forEach((b) => { b.onclick = () => { rankTab = b.dataset.rank; showRank(); }; });
 }
 
-// Statystyki: XP z 7 i 30 dni, czas pracy, postęp ścieżek i historia.
+// Statistics: XP from 7 and 30 days, active time, progress in the paths and history.
 function showStats() {
   const x = t(), s = profile.stats, week = s.chart.slice(-7), top = Math.max(10, ...week.map((d) => d.xp)), max = Math.max(10, ...s.chart.map((d) => d.xp));
   const weekday = (d) => x.weekDays[(new Date(`${d}T12:00`).getDay() + 6) % 7];
@@ -512,7 +512,7 @@ function showStats() {
   $('#back').onclick = showProfile;
 }
 
-// Wszystkie notatki konta, od najnowszej; kliknięcie otwiera pokój.
+// All notes of the account, the newest first; a click opens the room.
 function notesList() {
   const x = t(), list = Object.entries(profile.notes || {}).map(([id, n]) => [rooms().find((r) => r.id === id), n]).filter(([r]) => r).sort((a, b) => b[1].at - a[1].at);
   if (!list.length) return '';
@@ -595,7 +595,7 @@ async function showSettings() {
   if (view === 'settings') $('#disk').textContent = gb > 0.05 ? x.diskUsed(gb.toLocaleString(settings.lang, { maximumFractionDigits: 1 })) : x.diskNone;
 }
 
-// Samouczek przy pierwszym logowaniu nowego konta.
+// The tour at the first sign-in of a new account.
 function tour() {
   let i = 0;
   const step = () => {
@@ -620,9 +620,9 @@ function enter() {
   if (!profile.onboarded) tour();
 }
 
-// Pasek nowej wersji. Zainstalowana aplikacja pobiera ją sama i podmienia się po ponownym
-// uruchomieniu; ze źródeł albo z obrazu .dmg przycisk otwiera stronę wydania na GitHubie.
-let updating = null; // wersja, która właśnie się pobiera
+// The new version bar. An installed app downloads it by itself and is replaced after a
+// restart; from source or from a .dmg image the button opens the release page on GitHub.
+let updating = null; // the version that is being downloaded now
 async function checkUpdate() {
   if (updating) return;
   const u = await lab.checkUpdate();
@@ -646,11 +646,11 @@ async function checkUpdate() {
   });
 }
 lab.onUpdateProgress((pct) => { if (updating) $('#updatetext').textContent = t().updating(updating, pct); });
-setInterval(checkUpdate, 6 * 60 * 60 * 1000); // nowe wydanie także bez restartu aplikacji
+setInterval(checkUpdate, 6 * 60 * 60 * 1000); // a new release also without restarting the app
 
 const VIEWS = { learn: showLearn, rank: showRank, profile: showProfile, settings: showSettings };
 
-// Skróty klawiszowe. Terminal i pola tekstowe dostają klawisze same, poza Esc w wyszukiwarce.
+// Keyboard shortcuts. The terminal and text fields get the keys themselves, except Esc in search.
 document.addEventListener('keydown', (e) => {
   if (!profile || !$('#tour').hidden) return;
   const el = document.activeElement;
@@ -673,7 +673,7 @@ document.addEventListener('keydown', (e) => {
 });
 $$('#side nav button').forEach((b) => { b.onclick = () => VIEWS[b.dataset.view](); });
 $('#avatar').onclick = showProfile;
-// Szybka zmiana motywu: przełącza na przeciwny do tego, który widać. „Jak system” zostaje w ustawieniach.
+// Quick theme change: switches to the opposite of what is visible. “Auto” stays in the settings.
 const dark = matchMedia('(prefers-color-scheme: dark)');
 const themeIcon = () => {
   const b = $('#themebtn');

@@ -1,11 +1,11 @@
 'use strict';
-// Strony celu w zwykłej przeglądarce na tym Macu: tunel SSH przez maszynę atakującą.
-// Słucha wyłącznie na 127.0.0.1, więc z sieci lokalnej nie da się tu dostać.
+// The target's websites in a normal browser on this Mac: an SSH tunnel through the attacker machine.
+// It listens only on 127.0.0.1, so nobody can get in from the local network.
 const { spawn } = require('child_process');
 const net = require('net');
 const path = require('path');
 
-// Port 80 na 127.0.0.1 wymaga uprawnień administratora, stąd 8080 dla DVWA.
+// Port 80 on 127.0.0.1 needs administrator rights, so DVWA uses 8080.
 const SITES = [{ target: 8000, local: 8000 }, { target: 80, local: 8080 }];
 
 let tunnel = null, urls = null, pending = null;
@@ -37,7 +37,7 @@ async function start(lab) {
   return urls;
 }
 
-// Zwraca adresy { port celu: url }, a gdy trzeba, najpierw otwiera tunel.
+// Returns the addresses { target port: url } and opens the tunnel first if needed.
 function openSites(lab) {
   if (urls) return Promise.resolve(urls);
   if (lab.phase !== 'running') return Promise.resolve(null);

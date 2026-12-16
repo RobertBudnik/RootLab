@@ -1,4 +1,4 @@
-// Napisy interfejsu po polsku i angielsku. Treść pokoi jest tylko po polsku.
+// Interface texts in Polish and English. The room content is only in Polish.
 window.I18N = {
   pl: {
     learnSub: 'Twoja ścieżka, pokoje i postępy w jednym miejscu.', loginSub: 'Wróć do swojej ścieżki nauki.',

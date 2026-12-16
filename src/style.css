@@ -3,10 +3,10 @@
 @font-face{font-family:Inter;font-weight:100 900;font-display:block;src:url(fonts/inter-latin-wght-normal.woff2) format("woff2");
   unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
 
-/* Tokeny z Figmy. Trzy ostatnie kolory w każdym motywie są spoza projektu:
-   --accent-fill  niebieski pod białym tekstem (biały na #0A84FF ma kontrast 3,65, WCAG AA wymaga 4,5),
-   --accent-text  niebieski tekst na jasnym lub ciemnym tle, też dla AA,
-   --danger       błędy i usuwanie. */
+/* Tokens from Figma. These colours in each theme are not part of the design:
+   --accent-fill  blue under white text (white on #0A84FF has a contrast of 3.65, WCAG AA needs 4.5),
+   --accent-text  blue text on a light or dark background, also for AA,
+   --danger       errors and deleting. */
 :root{
   --bg:#F5F5F7;--surface:#FFFFFF;--border:#E3E3E6;--ink:#1D1D1F;--ink-secondary:#6E6E73;
   --accent:#0A84FF;--accent-ink:#FFFFFF;--accent-tint:#E8F2FF;--sidebar:#FBFBFD;
@@ -22,7 +22,7 @@
   --accent-fill:#0071E3;--accent-text:#4DA3FF;--danger:#FF6961;
   --on-tint-secondary:#A9B4C2;
   color-scheme:dark}
-/* wysoki kontrast z Ustawień */
+/* high contrast from Settings */
 [data-contrast="on"]{--bg:#FFFFFF;--surface:#FFFFFF;--sidebar:#FFFFFF;--border:#1D1D1F;--ink:#000000;--ink-secondary:#1D1D1F;
   --accent:#0050B3;--accent-fill:#0050B3;--accent-text:#004799;--accent-tint:#DCEBFF;--on-tint-secondary:#1D1D1F;--danger:#9B1309;
   --term-bg:#000000;--term-ink:#FFFFFF;--term-secondary:#E3E3E6;--term-line:#FFFFFF}
@@ -39,7 +39,7 @@ button,input,textarea{font:inherit;color:inherit}button{cursor:pointer}button:di
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .icon{flex:none;display:block;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}.icon path{vector-effect:non-scaling-stroke}
 
-/* przyciski, pola, drobnica */
+/* buttons, fields, small parts */
 .btn,.ghost{display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:var(--r-control);padding:11px 22px;font-weight:600;line-height:18px;border:var(--line) solid transparent;white-space:nowrap}
 .btn{background:var(--accent-fill);color:var(--accent-ink)}.ghost{background:var(--surface);border-color:var(--border);color:var(--ink)}
 .btn:not(:disabled):hover{filter:brightness(.93)}.ghost:not(:disabled):hover{background:var(--bg)}
@@ -60,7 +60,7 @@ pre{background:var(--term-bg);color:var(--term-ink);border-radius:var(--r-contro
 pre code{background:none;padding:0;font:inherit}
 .labline{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 
-/* segmentowane przyciski, przełącznik, pigułki filtrów */
+/* segmented buttons, switch, filter pills */
 .seg{display:inline-flex;gap:2px;background:var(--bg);border-radius:var(--r-control);padding:3px;flex:none}
 .seg button{background:none;border:0;border-radius:8px;padding:8px 16px;font-size:13px;line-height:16px;font-weight:500;color:var(--ink-secondary);white-space:nowrap}
 .seg button.on{background:var(--surface);color:var(--ink);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.08)}
@@ -71,7 +71,7 @@ pre code{background:none;padding:0;font:inherit}
 .pill{background:var(--surface);border:var(--line) solid var(--border);border-radius:var(--r-pill);padding:8px 14px;font-size:13px;line-height:16px;font-weight:500;white-space:nowrap}
 .pill.on{background:var(--accent-fill);border-color:var(--accent-fill);color:var(--accent-ink);font-weight:600}
 
-/* logowanie */
+/* sign-in */
 .drag{position:fixed;top:0;left:0;right:0;height:28px;-webkit-app-region:drag}
 #auth{height:100vh;display:flex;overflow:auto}
 .pitch{width:52.8%;flex:none;padding:120px 96px 60px;display:flex;flex-direction:column;gap:40px}
@@ -85,11 +85,11 @@ pre code{background:none;padding:0;font:inherit}
 #asubmit{padding:12px;font-size:14.5px}
 .langs{display:flex;gap:10px;font-size:12px;color:var(--ink-secondary)}.langs button{background:none;border:0;padding:0;font-size:12px;color:var(--ink-secondary)}.langs button.on{color:var(--ink);font-weight:600}
 
-/* szkielet: pasek boczny i treść */
+/* layout: sidebar and content */
 #app{display:flex;height:100vh}
 .logo{display:flex;align-items:center;gap:10px;font-size:17px;font-weight:600;line-height:26px}.logo i{width:26px;height:26px;border-radius:7px;background:var(--accent);flex:none}
 .logo.big{font-size:18px}.logo.big i{width:28px;height:28px;border-radius:8px}
-/* góra niżej niż w Figmie: nad logo są przyciski okna macOS */
+/* the top is lower than in Figma: the macOS window buttons are above the logo */
 #side{width:244px;flex:none;display:flex;flex-direction:column;background:var(--sidebar);border-right:var(--line) solid var(--border);padding:52px 20px 28px;-webkit-app-region:drag;overflow:hidden auto}
 #side button{-webkit-app-region:no-drag}
 #side nav{display:flex;flex-direction:column;gap:4px;margin-top:28px}
@@ -110,7 +110,7 @@ pre code{background:none;padding:0;font:inherit}
 .head{display:flex;gap:20px;align-items:center}.head p{color:var(--ink-secondary);margin-top:4px;line-height:20px}
 #update{display:flex;align-items:center;justify-content:center;gap:14px;margin:0 48px 12px;padding:8px 14px;background:var(--accent-tint);border-radius:var(--r-control);font-size:13px;font-weight:500}
 
-/* panel z wierszami: mapa drogi, pokoje, ranking, odznaki, ustawienia */
+/* panel with rows: roadmap, rooms, leaderboard, badges, settings */
 .group{display:flex;flex-direction:column;gap:12px}.grouphead{display:flex;align-items:baseline;gap:12px;font-size:13px;font-weight:600;color:var(--ink-secondary)}.grouphead.up{text-transform:uppercase}
 .rows{background:var(--surface);border:var(--line) solid var(--border);border-radius:var(--r-card);overflow:hidden}
 .rows>*{border:0;border-top:var(--line) solid var(--border)}.rows>:first-child{border-top:0}
@@ -131,7 +131,7 @@ button.line:not(:disabled):hover{background:var(--bg)}
 .roomline{padding:16px 24px}.roomline .t{font-weight:500}.roomline.on .t{font-weight:600}
 .mins{display:flex;gap:7px;align-items:center;flex:none;font-size:13px;color:var(--ink-secondary)}
 
-/* Nauka */
+/* Learn */
 .banner{display:flex;align-items:center;justify-content:space-between;gap:24px;background:var(--accent-fill);color:var(--accent-ink);border-radius:var(--r-card);padding:24px 28px}
 .banner .caps{color:inherit}.banner h2{font-size:22px;line-height:27px;margin:5px 0}.banner .small{font-size:13px;line-height:16px}
 .banner button{background:var(--surface);color:var(--accent-text);padding:10px 20px}
@@ -141,12 +141,12 @@ button.line:not(:disabled):hover{background:var(--bg)}
 .searchrow{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 .search{flex:1 1 280px;position:relative;color:var(--ink-secondary)}.search .icon{position:absolute;left:14px;top:13px}.search .fi{background:var(--surface);padding-left:40px;color:var(--ink)}
 
-/* ścieżka */
+/* path */
 .pathsum{display:flex;align-items:center;gap:24px;padding:20px 24px}.pathsum b{display:block;font-size:22px;font-weight:700;line-height:27px;margin-top:3px;white-space:nowrap}.pathsum .bar{flex:1;max-width:560px}.pathsum .right{margin-left:auto;text-align:right}
 .lockbox{display:flex;align-items:center;gap:16px;flex-wrap:wrap}.lockbox p{flex:1;min-width:240px}
 .skills{margin:10px 0 0;padding-left:18px;line-height:1.8}
 
-/* test z Podstaw */
+/* Fundamentals test */
 #page.full{display:flex;flex-direction:column;padding:0 48px 40px}
 .testtop{width:100%;max-width:none!important;display:flex;justify-content:space-between;align-items:center}
 .test{width:640px;max-width:100%!important;margin:auto;display:flex;flex-direction:column;gap:24px}
@@ -158,7 +158,7 @@ button.line:not(:disabled):hover{background:var(--bg)}
 .opt:has(:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
 .testnav{display:flex;justify-content:space-between}
 
-/* ranking */
+/* leaderboard */
 .rank{display:grid;grid-template-columns:48px 1fr 200px 84px;align-items:center;padding:15px 24px}
 .rank.th{background:var(--sidebar);padding:13px 24px}.rank>:last-child{text-align:right}
 .rank .pos{color:var(--ink-secondary);font-weight:500}.rank .pos.top{color:var(--ink);font-weight:700}
@@ -167,7 +167,7 @@ button.line:not(:disabled):hover{background:var(--bg)}
 .rankgap{text-align:center;color:var(--ink-secondary);padding:4px;letter-spacing:4px}
 .tips{margin:10px 0 0;padding-left:18px;line-height:1.8}
 
-/* profil i statystyki */
+/* profile and statistics */
 .between{display:flex;justify-content:space-between;align-items:center;gap:12px}.card .bar{margin-top:12px}
 .week{display:flex;gap:8px;margin:14px 0 10px}.week span{flex:1;text-align:center;border-radius:8px;background:var(--bg);padding:8px 0;font-size:12.5px;font-weight:500;color:var(--ink-secondary)}.week span.on{background:var(--accent-fill);color:var(--accent-ink)}
 .snip{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -180,13 +180,13 @@ button.line:not(:disabled):hover{background:var(--bg)}
 .cat{margin-top:18px}.cat .bar{margin-top:7px}
 .hist{display:flex;gap:16px;align-items:center;width:100%;background:none;border:0;border-top:var(--line) solid var(--border);padding:12px 0;text-align:left}.hist:first-of-type{border-top:0}.hist:hover b{color:var(--accent-text)}.hist b{font-weight:500}
 
-/* ustawienia */
+/* settings */
 .setting{display:flex;align-items:center;gap:16px;padding:18px 24px;flex-wrap:wrap}.setting .ltext{min-width:200px}.setting .ltext .t{font-size:14.5px;line-height:18px}
 .setting .acts{display:flex;gap:8px;flex-wrap:wrap}
 .inline{display:flex;gap:8px;flex-wrap:wrap;flex-basis:100%}.inline .fi{flex:1 1 160px}
 .foot{display:flex;flex-direction:column;gap:12px;align-items:flex-start}
 
-/* pokój */
+/* room */
 #room{flex:1;display:flex;min-height:0}
 #roomtasks{width:43%;min-width:380px;max-width:620px;flex:none;display:flex;flex-direction:column;min-height:0}
 #roomhead{flex:none;padding:12px 48px 0}#roomhead .caps{margin-top:18px}#roomhead h1{margin-top:4px}
@@ -217,16 +217,16 @@ button.line:not(:disabled):hover{background:var(--bg)}
 #termsearch{display:flex;gap:6px;align-items:center;margin:0 -12px 12px;font-size:12.5px;color:var(--term-secondary)}
 #termsearch input{flex:1;background:transparent;color:var(--term-ink);border:1px solid var(--term-line);border-radius:8px;padding:6px 10px}#termsearch button{background:none;border:0;padding:6px}
 
-/* wysoki kontrast: pasek z ramką i wyraźnie zaznaczony segment */
+/* high contrast: a bar with a border and a clearly marked segment */
 [data-contrast="on"] .bar{height:8px;background:var(--surface);border:1px solid var(--border);border-radius:4px}
 [data-contrast="on"] .seg{box-shadow:inset 0 0 0 1px var(--border)}[data-contrast="on"] .seg button.on{background:var(--accent-fill);color:var(--accent-ink)}
 [data-contrast="on"] .iconwrap:not(.fill),[data-contrast="on"] .mark:not(.ok):not(.now){box-shadow:inset 0 0 0 1px var(--border)}
 
-/* paski przewijania są niewidoczne, samo przewijanie działa */
+/* scrollbars are invisible, scrolling still works */
 *{scrollbar-width:none}*::-webkit-scrollbar{display:none}
 .xterm .scrollbar{opacity:0!important}
 
-/* nakładki: samouczek i nowa odznaka */
+/* overlays: the tour and a new badge */
 #tour{position:fixed;inset:0;background:rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center;z-index:10}
 #tour .card{width:460px;display:flex;flex-direction:column;gap:12px;padding:32px}#tour h2{font-size:22px;line-height:27px}#tour .labline{margin-top:8px}
 .dots{display:flex;gap:6px}.dots i{width:8px;height:8px;border-radius:50%;background:var(--border)}.dots i.on{background:var(--accent)}
@@ -238,7 +238,7 @@ button.line:not(:disabled):hover{background:var(--bg)}
 @keyframes floatup{0%{opacity:0;transform:translateY(8px)}20%{opacity:1}100%{opacity:0;transform:translateY(-36px)}}
 @media (prefers-reduced-motion: reduce){.toast,.q.shake,.xpfloat{animation:none}.switch::before{transition:none}}
 
-/* wąskie okno albo powiększony tekst: pasek boczny zwija się do ikon */
+/* narrow window or larger text: the sidebar shrinks to icons */
 @media (max-width:1060px){
   #side{width:80px;padding-left:16px;padding-right:16px;align-items:center}.navtext,.logo span,.usertext{display:none}
   #side nav button,.sideitem{justify-content:center;padding-left:0;padding-right:0}.userchip{padding:7px;justify-content:center}#side nav{width:100%}

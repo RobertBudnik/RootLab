@@ -1,9 +1,10 @@
--- Ranking globalny RootLab. Wklej całość w Supabase: SQL Editor → New query → Run.
--- Potem: Authentication → Sign In / Providers → włącz „Allow anonymous sign-ins”.
+-- RootLab global leaderboard. Paste everything in Supabase: SQL Editor → New query → Run.
+-- Then: Authentication → Sign In / Providers → turn on “Allow anonymous sign-ins”.
 --
--- Każda instalacja (każde konto lokalne) loguje się anonimowo i może zapisać, zmienić
--- i usunąć tylko swój wiersz. Czytać ranking może każdy. Aplikacja używa wyłącznie
--- klucza anon; klucza service_role nigdzie nie wpisuj.
+-- Every installation (every local account) signs in anonymously and can add, change
+-- and delete only its own row. Everyone can read the leaderboard. The app uses only
+-- the anon key; never enter the service_role key anywhere.
+-- Column names are Polish: zadania = tasks, seria = streak.
 
 create table if not exists public.ranking (
   id uuid primary key default auth.uid() references auth.users (id) on delete cascade,
@@ -18,24 +19,24 @@ create index if not exists ranking_xp_idx on public.ranking (xp desc, nick);
 
 alter table public.ranking enable row level security;
 
-drop policy if exists "ranking: odczyt dla wszystkich" on public.ranking;
-create policy "ranking: odczyt dla wszystkich" on public.ranking
+drop policy if exists "ranking: everyone can read" on public.ranking;
+create policy "ranking: everyone can read" on public.ranking
   for select to anon, authenticated using (true);
 
-drop policy if exists "ranking: dodanie swojego wiersza" on public.ranking;
-create policy "ranking: dodanie swojego wiersza" on public.ranking
+drop policy if exists "ranking: add own row" on public.ranking;
+create policy "ranking: add own row" on public.ranking
   for insert to authenticated with check (id = (select auth.uid()));
 
-drop policy if exists "ranking: zmiana swojego wiersza" on public.ranking;
-create policy "ranking: zmiana swojego wiersza" on public.ranking
+drop policy if exists "ranking: change own row" on public.ranking;
+create policy "ranking: change own row" on public.ranking
   for update to authenticated using (id = (select auth.uid())) with check (id = (select auth.uid()));
 
-drop policy if exists "ranking: usunięcie swojego wiersza" on public.ranking;
-create policy "ranking: usunięcie swojego wiersza" on public.ranking
+drop policy if exists "ranking: delete own row" on public.ranking;
+create policy "ranking: delete own row" on public.ranking
   for delete to authenticated using (id = (select auth.uid()));
 
--- Jedno zapytanie dla ekranu rankingu: pierwsza dziesiątka, liczba graczy
--- i miejsce zalogowanego gracza (remis = to samo miejsce).
+-- One query for the leaderboard screen: the top ten, the number of players
+-- and the place of the signed-in player (a tie = the same place).
 create or replace function public.ranking_widok()
 returns json
 language sql

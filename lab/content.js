@@ -1,6 +1,6 @@
 'use strict';
-// Ścieżki, pokoje i zadania. {IP} w tekście zastępowane jest adresem celu.
-// Zadanie: [id, pytanie, odpowiedź (lub lista), podpowiedź]. Wielkość liter nie ma znaczenia.
+// Paths, rooms and tasks. {IP} in the text is replaced with the target address.
+// Task: [id, question, answer (or a list), hint]. Letter case does not matter.
 const room = (id, title, level, minutes, sections) => {
   const list = sections.map(([name, text, tasks]) => ({
     title: name, text,
@@ -9,7 +9,7 @@ const room = (id, title, level, minutes, sections) => {
   return { id, title, level, minutes, sections: list, tasks: list.flatMap((s) => s.tasks) };
 };
 
-// Pokój na serwerze SOC (trzecia maszyna, uruchamiana z pokoju).
+// A room on the SOC server (the third machine, started from the room).
 const soc = (r) => ({ ...r, machine: 'soc' });
 
 const PATHS = [
