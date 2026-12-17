@@ -360,7 +360,7 @@ function roomPane() {
 
   const cur = r.sections.findIndex((s) => done(s.tasks) < s.tasks.length), total = r.sections.length;
   $('#roomhead').innerHTML = `<button class="link" id="back">${icon('arrow-left', 12)}${x.roadmap}</button>
-    <div><button class="link caps accent" id="backpath">${esc(p.title)} · ${x.roomWord} ${p.rooms.findIndex((y) => y.id === r.id) + 1}</button></div>
+    <div class="caps mut">${esc(p.title)} · ${x.roomWord} ${p.rooms.findIndex((y) => y.id === r.id) + 1}</div>
     <h1>${esc(r.title)}</h1>
     <div class="roomprog">${bar(done(r.tasks), r.tasks.length)}<span>${cur < 0 ? x.done(100) : x.taskOf(cur + 1, total)}</span></div>`;
 
@@ -387,8 +387,8 @@ function roomPane() {
   if ($('#socstart')) $('#socstart').onclick = () => { socBusy = true; roomPane(); lab.soc().then(() => LabPane.refresh()); };
   $('#roomtasks').scrollTop = scroll;
 
-  $('#back').onclick = showLearn;
-  $('#backpath').onclick = () => showPath(p.id);
+  // The hidden page keeps its own #back and comes first in the document, so look inside the room header.
+  $('#roomhead #back').onclick = () => showPath(p.id);
   if ($('#backpath2')) $('#backpath2').onclick = () => showPath(p.id);
   const nextBtn = $('#nextroom');
   if (nextBtn) nextBtn.onclick = () => openRoom(nextBtn.dataset.next);
