@@ -6,7 +6,9 @@ const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 
 let profile = null, paths = [], unlockShare = 0.8, currentPath = null, settings = { lang: 'pl', theme: 'system', sessionHours: 2 }, version = '';
 let badgeDefs = [];
-let view = 'learn', roomId = null, ip = null, socIp = null, socBusy = false, registering = true, tier = 'basic';
+let view = 'learn', roomId = null, ip = null, socIp = null, socBusy = false;
+// Auth screen state: which step, the email/tier being signed up with, the stored email address.
+let stage = 'login', authMode = 'login', authTier = 'basic', authEmail = '', email = '';
 let filter = { q: '', mode: 'all' };
 let openSections = new Set();
 let theoryOpen = new Set();
@@ -73,6 +75,7 @@ function apply(data) {
   if (before) profile?.badges.filter((id) => !before.includes(id)).forEach((id, i) => setTimeout(() => badgeToast(id), i * 900));
   if (data.unlockShare) unlockShare = data.unlockShare;
   if (currentPath) currentPath = paths.find((p) => p.id === currentPath.id) || null;
+  if (data.email !== undefined) email = data.email || '';
   if (data.settings) {
     settings = data.settings;
     LabPane.setFont(settings.termFont);
@@ -87,19 +90,12 @@ function statics() {
   const x = t();
   document.documentElement.lang = settings.lang;
   $$('[data-t]').forEach((el) => { el.textContent = x[el.dataset.t]; });
-  $('#apass').placeholder = x.passHint;
   $('#ppreview').innerHTML = paths.map((p) => `<div class="pp"><span class="iconwrap">${icon(pathIcon(p), 18)}</span><span><b>${esc(p.title)}</b>
     <span class="mut small">${p.career ? esc(x.careers[p.career]) : x.rooms(p.rooms.length)}</span></span></div>`).join('');
   const all = rooms().flatMap((r) => r.tasks);
   $('#counts').textContent = x.counts(paths.length, all.length);
-  $$('[data-tier]').forEach((b) => { b.textContent = x.tierPick[b.dataset.tier]; });
-  $$('[data-lang]').forEach((b) => b.classList.toggle('on', b.dataset.lang === settings.lang));
   $$('#side nav button').forEach((b) => { b.querySelector('.navtext').textContent = b.title = x.nav[b.dataset.view]; });
-  $('#atitle').textContent = registering ? x.register : x.login;
-  $('#asub').textContent = registering ? x.localOnly : x.loginSub;
-  $('#asubmit').textContent = registering ? x.startLearning : x.signIn;
-  $('#aswitch').textContent = registering ? x.haveAccount : x.noAccount;
-  $('#atier').hidden = !registering;
+  if (!profile) renderAuth();
   LabPane.render();
 }
 
@@ -482,46 +478,30 @@ function gapMsg(rows) {
   return above ? esc(gap ? x.rankGap(above.pos, above.name, gap) : x.rankTie(above.name)) : x.rankLead;
 }
 
-let rankTab = 'global';
+// The global leaderboard: the signed-in player and everyone else, by XP. Needs a
+// connection (it shows other players); offline it says so and offers a retry.
 async function showRank() {
   const x = t();
   let at = nav;
-  // The global leaderboard can take several seconds: show the screen first, but without a flash when it is fast.
   const slow = setTimeout(() => { if (at === nav && profile) { page('rank', `${head(x.rankTitle, x.loading)}`); at = nav; } }, 200);
-  const { local, global: g } = await lab.leaderboard();
+  const { global: g } = await lab.leaderboard();
   clearTimeout(slow);
   if (at !== nav || !profile) return;
   const tips = `<div class="card"><h3>${x.climbTitle}</h3><ul class="tips">${x.climbTips.map((s) => `<li>${esc(s)}</li>`).join('')}</ul></div>`;
-  const online = g.joined && !g.error;
-  const pills = online ? `<div class="pills">${[['global', x.globalTitle], ['local', x.rankLocalTitle]].map(([k, l]) => `<button class="pill ${rankTab === k ? 'on' : ''}" data-rank="${k}">${l}</button>`).join('')}</div>` : '';
 
-  if (online && rankTab === 'global') {
-    const inTop = g.rows.some((u) => u.me);
-    const rows = inTop || !g.me ? g.rows : [...g.rows, { ...g.me, gap: true }];
-    const share = g.me && g.total ? Math.max(1, Math.ceil((g.me.pos / g.total) * 100)) : null;
-    const where = !g.me ? x.globalSyncing : inTop ? x.globalTop10(g.me.pos, g.total) : x.globalWhere(g.me.pos, g.total, share);
-    page('rank', `${head(x.rankTitle, x.globalSub(g.total))}${pills}${board(rows)}
-      <p>${esc(where)}${inTop ? ` ${gapMsg(rows)}` : ''}</p>${tips}<button class="link" id="globalleave">${x.globalLeave}</button>`);
-    $('#globalleave').onclick = async () => {
-      if (!confirm(x.globalLeaveAsk)) return;
-      const here = nav, r = await lab.joinGlobal(false);
-      if (r.error) alert(x.globalErr(r.error));
-      if (here === nav) showRank();
-    };
-  } else {
-    const join = g.configured && !g.joined ? `<div class="card lockbox"><div class="grow"><h3>${x.globalTitle}</h3><p class="mut">${x.globalJoinText}</p><span class="err" id="globaljoinerr"></span></div>
-      <button class="btn" id="globaljoin">${x.globalJoin}</button></div>` : '';
-    page('rank', `${head(x.rankTitle, x.rankSub)}${pills}${g.error ? `<p>${esc(x.globalOffline(g.error))}</p>` : ''}${join}${board(local)}<p>${gapMsg(local)}</p>${tips}`);
-    const btn = $('#globaljoin');
-    if (btn) btn.onclick = async () => {
-      btn.disabled = true; btn.textContent = x.globalJoining;
-      const here = nav, r = await lab.joinGlobal(true);
-      if (here !== nav) return;
-      if (r.error) { btn.disabled = false; btn.textContent = x.globalJoin; $('#globaljoinerr').textContent = x.globalErr(r.error); return; }
-      rankTab = 'global'; showRank();
-    };
+  if (!g.configured) { page('rank', `${head(x.rankTitle, x.rankSub)}<p class="mut">${x.globalErr('cloudOff')}</p>${tips}`); return; }
+  if (g.error) {
+    const msg = g.error === 'offline' ? x.globalOfflineRank : x.globalErr(g.error);
+    page('rank', `${head(x.rankTitle, x.rankSub)}<div class="card"><p>${esc(msg)}</p><button class="btn" id="rankretry">${x.auth.retry}</button></div>${tips}`);
+    $('#rankretry').onclick = () => showRank();
+    return;
   }
-  $$('[data-rank]').forEach((b) => { b.onclick = () => { rankTab = b.dataset.rank; showRank(); }; });
+  const inTop = g.rows.some((u) => u.me);
+  const rows = inTop || !g.me ? g.rows : [...g.rows, { ...g.me, gap: true }];
+  const share = g.me && g.total ? Math.max(1, Math.ceil((g.me.pos / g.total) * 100)) : null;
+  const where = !g.me ? x.globalSyncing : inTop ? x.globalTop10(g.me.pos, g.total) : x.globalWhere(g.me.pos, g.total, share);
+  page('rank', `${head(x.rankTitle, x.globalSub(g.total))}${board(rows)}
+    <p>${esc(where)}${inTop ? ` ${gapMsg(rows)}` : ''}</p>${tips}`);
 }
 
 // Statistics: XP from 7 and 30 days, active time, progress in the paths and history.
@@ -588,10 +568,12 @@ async function showSettings() {
       + row(x.termFont, x.termFontHint, choice('termFont', [11, 13, 15, 17, 20].map((n) => [n, `${n} px`])))
       + row(x.disk, `<span id="disk">${x.diskCounting}</span>`, `<button class="ghost mid" id="removeall">${x.removeAll}</button>`))}
     ${group(x.account,
-      row(x.nick, esc(profile.name), '')
-      + row(x.password, x.localOnly, `<button class="ghost mid" id="openpass">${x.changePass}</button>`,
-        `<form id="passform" class="inline" hidden><input class="fi" type="password" id="oldpass" placeholder="${x.oldPass}" required>
-          <input class="fi" type="password" id="newpass" placeholder="${x.newPass}" required><button class="btn">${x.changePass}</button></form><span class="small" id="passerr" role="status"></span>`)
+      row(x.auth.email, esc(email || '—'), '')
+      + row(x.nick, esc(profile.name), '')
+      + row(x.password, x.cloudAccount, `<button class="ghost mid" id="openpass">${x.changePass}</button>`,
+        `<form id="passform" class="inline" hidden><input class="fi" type="password" id="oldpass" placeholder="${x.oldPass}" autocomplete="current-password" required>
+          <input class="fi" type="password" id="newpass" placeholder="${x.auth.passHint}" autocomplete="new-password" required><button class="btn">${x.changePass}</button></form><span class="small" id="passerr" role="status"></span>`)
+      + row(x.syncLabel, syncDesc(), `<button class="ghost mid" id="syncnow">${x.syncNow}</button>`)
       + row(x.backup, x.backupNote, `<span class="acts"><button class="ghost mid" id="export">${x.exportBtn}</button><button class="ghost mid" id="import">${x.importBtn}</button></span>`, '<span class="err" id="perr"></span>')
       + row(x.sessionWord, x.signedIn, `<button class="ghost mid" id="logout">${icon('logout', 16)}${x.logout}</button>`))}
     <div class="foot"><button class="link" id="opendel">${x.deleteAccount}</button>
@@ -612,7 +594,8 @@ async function showSettings() {
     if (res.error) { $('#perr').textContent = errorText(res.error); return; }
     apply(res); showProfile();
   };
-  $('#logout').onclick = async () => { apply(await lab.logout()); shell(); statics(); };
+  $('#syncnow').onclick = async () => { const r = await lab.sync(); setSync(r && r.sync ? r.sync : 'synced'); if (view === 'settings') showSettings(); };
+  $('#logout').onclick = async () => { if (!confirm(t().logoutConfirm)) return; applyBoot(await lab.logout()); };
   $('#removeall').onclick = async () => {
     if (!confirm(t().removeAllConfirm)) return;
     await lab.removeAll(); showSettings();
@@ -629,7 +612,7 @@ async function showSettings() {
     if (!confirm(t().deleteConfirm)) return;
     const res = await lab.deleteAccount($('#delpass').value);
     if (res.error) { $('#delerr').textContent = errorText(res.error); return; }
-    apply(res); shell(); statics();
+    applyBoot(res);
   };
   const gb = await lab.disk();
   if (view === 'settings') $('#disk').textContent = gb > 0.05 ? x.diskUsed(gb.toLocaleString(settings.lang, { maximumFractionDigits: 1 })) : x.diskNone;
@@ -727,19 +710,154 @@ $('#themebtn').onclick = async () => {
   if (view === 'settings') showSettings();
 };
 $('#labbadge').onclick = () => openRoom(roomId || nextRoom()?.id || rooms()[0].id);
-$$('[data-tier]').forEach((b) => { b.onclick = () => {
-  tier = b.dataset.tier;
-  $$('[data-tier]').forEach((y) => y.classList.toggle('on', y === b));
-}; });
-$$('[data-lang]').forEach((b) => { b.onclick = async () => { apply(await lab.setSettings({ lang: b.dataset.lang })); statics(); }; });
-$('#aswitch').onclick = () => { registering = !registering; $('#aerr').textContent = ''; statics(); };
-$('#authform').onsubmit = async (e) => {
-  e.preventDefault();
-  const res = registering ? await lab.register($('#aname').value, $('#apass').value, tier) : await lab.login($('#aname').value, $('#apass').value);
-  if (res.error) { $('#aerr').textContent = errorText(res.error); return; }
-  $('#apass').value = ''; $('#aerr').textContent = '';
-  apply(res); enter();
+// ---- Cloud sign-in screen (Supabase Auth: email + 6-digit email code) ----
+let syncState = 'idle';
+function setSync(s) {
+  syncState = s || 'idle';
+  const el = $('#syncitem');
+  if (!el) return;
+  if (!profile || syncState === 'idle') { el.hidden = true; return; }
+  const a = t().auth;
+  const label = { syncing: a.syncSyncing, synced: a.syncSynced, offline: a.syncOffline, error: a.syncError }[syncState] || '';
+  el.hidden = false;
+  el.dataset.sync = syncState;
+  el.querySelector('.navtext').textContent = label;
+  el.title = label;
+}
+
+const syncDesc = () => {
+  const a = t().auth;
+  return { syncing: a.syncSyncing, synced: a.syncSynced, offline: a.syncOffline, error: a.syncError }[syncState] || a.syncSynced;
 };
+
+function enterApp(res) {
+  apply(res); stage = 'app';
+  statics(); enter(); LabPane.refresh(); checkUpdate();
+  setSync(res.sync || 'synced');
+}
+function applyBoot(res) {
+  apply(res); stage = res.stage;
+  if (stage === 'app') return enterApp(res);
+  authMode = stage === 'offline' ? 'offline' : stage === 'unconfigured' ? 'unconfigured' : 'login';
+  shell(); statics(); LabPane.refresh(); checkUpdate();
+}
+
+const strengthHtml = (pw) => {
+  const a = t().auth, s = window.Pass ? window.Pass.score(pw, { email: authEmail }) : 0;
+  return `<div class="pwmeter" data-s="${s}"><span></span></div><span class="small mut">${pw ? a.strength[s] : a.passHint}</span>`;
+};
+
+function renderAuth() {
+  const a = t().auth, x = t();
+  const langs = `<div class="langs">${[['pl', 'Polski'], ['en', 'English']].map(([k, l]) => `<button type="button" class="${settings.lang === k ? 'on' : ''}" data-al="${k}">${l}</button>`).join('<span aria-hidden="true">·</span>')}</div>`;
+  const err = '<div class="err" id="aerr" role="alert"></div>';
+  const emailField = `<div class="field"><label for="aemail">${a.email}</label><input class="fi" id="aemail" type="email" autocomplete="username" spellcheck="false" required value="${esc(authEmail)}"></div>`;
+  const codeField = `<div class="field"><label for="acode">${a.code}</label><input class="fi code" id="acode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]*" required></div>`;
+  const resendRow = `<div class="authrow"><button type="button" class="link" id="aresend">${a.resend}</button><button type="button" class="link" id="aback">${a.back}</button></div>`;
+  let body;
+  if (authMode === 'offline' || authMode === 'unconfigured') {
+    const off = authMode === 'offline';
+    body = `<h2>${off ? a.offlineTitle : a.unconfiguredTitle}</h2><p class="mut">${esc(off ? a.offlineSub : a.unconfigured)}</p>
+      ${off ? `<button class="btn" id="aretry">${a.retry}</button>` : ''}${langs}`;
+  } else if (authMode === 'login') {
+    body = `<form id="authform"><h2>${a.loginTitle}</h2><p class="mut">${a.loginSub}</p>
+      ${emailField}
+      <div class="field"><label for="apass">${a.password}</label><input class="fi" id="apass" type="password" autocomplete="current-password" required></div>
+      <button type="button" class="link small" id="aforgot">${a.forgot}</button>${err}
+      <button class="btn" type="submit">${a.signIn}</button>
+      <button type="button" class="link" id="aswitch">${a.noAccount}</button>${langs}</form>`;
+  } else if (authMode === 'register') {
+    body = `<form id="authform"><h2>${a.registerTitle}</h2><p class="mut">${a.registerSub}</p>
+      ${emailField}
+      <div class="field"><label for="anick">${a.nick}</label><input class="fi" id="anick" autocomplete="off" spellcheck="false" maxlength="20" required></div>
+      <div class="field"><label for="apass">${a.password}</label><input class="fi" id="apass" type="password" autocomplete="new-password" required><div class="pwrap">${strengthHtml('')}</div></div>
+      <div class="field"><span class="label">${a.yourLevel}</span><div class="seg wide">${['zero', 'basic', 'adv'].map((k) => `<button type="button" data-tier="${k}" class="${authTier === k ? 'on' : ''}">${esc(x.tierPick[k])}</button>`).join('')}</div></div>
+      ${err}<button class="btn" type="submit">${a.createAccount}</button>
+      <button type="button" class="link" id="aswitch">${a.haveAccount}</button>${langs}</form>`;
+  } else if (authMode === 'verify') {
+    body = `<form id="authform"><h2>${a.verifyTitle}</h2><p class="mut">${esc(a.verifySub(authEmail))}</p>
+      ${codeField}${err}<button class="btn" type="submit">${a.verifyBtn}</button>${resendRow}${langs}</form>`;
+  } else if (authMode === 'forgot') {
+    body = `<form id="authform"><h2>${a.forgotTitle}</h2><p class="mut">${a.forgotSub}</p>
+      ${emailField}${err}<button class="btn" type="submit">${a.sendCode}</button>
+      <button type="button" class="link" id="aback">${a.back}</button>${langs}</form>`;
+  } else { // reset
+    body = `<form id="authform"><h2>${a.resetTitle}</h2><p class="mut">${esc(a.resetSub(authEmail))}</p>
+      ${codeField}
+      <div class="field"><label for="apass">${a.newPassword}</label><input class="fi" id="apass" type="password" autocomplete="new-password" required><div class="pwrap">${strengthHtml('')}</div></div>
+      ${err}<button class="btn" type="submit">${a.resetBtn}</button>${resendRow}${langs}</form>`;
+  }
+  $('#authcard').innerHTML = body;
+  wireAuth();
+}
+
+function wireAuth() {
+  const a = t().auth;
+  $$('[data-al]').forEach((b) => { b.onclick = async () => { apply(await lab.setSettings({ lang: b.dataset.al })); statics(); }; });
+  if ($('#aretry')) $('#aretry').onclick = async () => { $('#aretry').disabled = true; applyBoot(await lab.boot()); };
+  if ($('#aswitch')) $('#aswitch').onclick = () => { authMode = authMode === 'login' ? 'register' : 'login'; renderAuth(); };
+  if ($('#aforgot')) $('#aforgot').onclick = () => { authEmail = ($('#aemail')?.value || authEmail).trim(); authMode = 'forgot'; renderAuth(); };
+  if ($('#aback')) $('#aback').onclick = () => { authMode = 'login'; renderAuth(); };
+  $$('[data-tier]').forEach((b) => { b.onclick = () => { authTier = b.dataset.tier; $$('[data-tier]').forEach((y) => y.classList.toggle('on', y === b)); }; });
+  const pw = $('#apass');
+  if (pw && (authMode === 'register' || authMode === 'reset')) pw.oninput = () => { const w = $('.pwrap'); if (w) w.innerHTML = strengthHtml(pw.value); };
+  const show = (msg, good) => { const e = $('#aerr'); if (e) { e.className = good ? 'good' : 'err'; e.textContent = good ? msg : errorText(msg); } };
+  if ($('#aresend')) $('#aresend').onclick = async () => {
+    $('#aresend').disabled = true;
+    const r = await lab.resendCode(authEmail);
+    $('#aresend').disabled = false;
+    show(r && r.error ? r.error : a.resent, !(r && r.error));
+  };
+  const form = $('#authform');
+  if (!form) return;
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const em = () => ($('#aemail')?.value || '').trim();
+    const btn = form.querySelector('button[type=submit]');
+    if (btn) btn.disabled = true;
+    try {
+      if (authMode === 'login') {
+        authEmail = em();
+        const r = await lab.signIn(authEmail, $('#apass').value);
+        if (r.verify) { authMode = 'verify'; renderAuth(); show(a.verifyNeeded, true); return; }
+        if (r.error) return show(r.error);
+        return enterApp(r);
+      }
+      if (authMode === 'register') {
+        authEmail = em();
+        const r = await lab.signUp(authEmail, $('#apass').value, $('#anick').value.trim(), authTier);
+        if (r.verify) { authMode = 'verify'; renderAuth(); show(a.codeSent, true); return; }
+        if (r.error) return show(r.error);
+        return enterApp(r);
+      }
+      if (authMode === 'verify') {
+        const r = await lab.verifyEmail(authEmail, $('#acode').value.trim());
+        if (r.error) return show(r.error);
+        return enterApp(r);
+      }
+      if (authMode === 'forgot') {
+        authEmail = em();
+        const r = await lab.recover(authEmail);
+        if (r && r.error) return show(r.error);
+        authMode = 'reset'; renderAuth(); show(a.codeSent, true); return;
+      }
+      if (authMode === 'reset') {
+        const r = await lab.resetPassword(authEmail, $('#acode').value.trim(), $('#apass').value);
+        if (r.error) return show(r.error);
+        return enterApp(r);
+      }
+    } finally { if (btn) btn.disabled = false; }
+  };
+}
+$('#syncitem').onclick = async () => { if (syncState === 'syncing') return; setSync('syncing'); const r = await lab.sync(); setSync(r && r.sync ? r.sync : 'synced'); };
+lab.onSync((s) => setSync(s));
+lab.onRefresh((data) => {
+  if (!profile || !data) return;
+  apply(data);
+  if (view === 'learn' || view === 'path') showLearn();
+  else if (view === 'profile') showProfile();
+  else if (view === 'stats') showStats();
+});
 LabPane.onState((st) => {
   $('#labbadge').hidden = st.phase === 'idle' || (st.preparing && st.phase !== 'building');
   $('#labbadge .navtext').textContent = $('#labbadge').title = st.phase === 'running' ? t().labRunning : t().labPreparing;
@@ -751,11 +869,5 @@ LabPane.onState((st) => {
   }
 });
 
-lab.user().then((data) => {
-  apply(data);
-  statics();
-  if (profile) enter(); else shell();
-  LabPane.refresh();
-  checkUpdate();
-});
+lab.boot().then(applyBoot);
 })();

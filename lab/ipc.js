@@ -5,13 +5,15 @@ const fs = require('fs');
 const path = require('path');
 const pty = require('node-pty');
 const { Lab } = require('./orchestrator');
-const { Store, rankOf } = require('./store');
+const { Progress, rankOf } = require('./store');
 const { Settings } = require('./settings');
 const { UNLOCK_SHARE } = require('./map');
 const placement = require('./placement');
 const badges = require('./badges');
 const reminder = require('./reminder');
 const { Cloud } = require('./cloud');
+const { Auth, Offline } = require('./auth');
+const { weakReason } = require('../src/password');
 
 const updater = require('./updater');
 const { openSites, closeSites, siteUrls } = require('./browser');
@@ -20,7 +22,8 @@ const unpacked = (p) => p.replace('app.asar', 'app.asar.unpacked'); // limactl c
 
 module.exports = function registerLab() {
   const lab = new Lab({ scenarioDir: unpacked(path.join(__dirname, 'scenarios', 'poligon')) });
-  const store = new Store(lab.dataDir);
+  const store = new Progress(lab.dataDir);
+  const auth = new Auth({ dir: lab.dataDir });
   const settings = new Settings(lab.dataDir, app.getLocale());
   const applySettings = () => {
     lab.lang = settings.data.lang;
@@ -33,42 +36,75 @@ module.exports = function registerLab() {
     const w = BrowserWindow.getAllWindows()[0];
     if (w) { if (w.isMinimized()) w.restore(); w.show(); w.focus(); } else app.emit('activate');
   } });
-  // Global leaderboard: send after XP changes (with a delay), read when the leaderboard screen opens.
+  // Cloud: the signed-in user's private progress and their public leaderboard row.
+  // Local-first: progress is read/written locally and queued; this layer pushes it up
+  // and reconciles with the cloud when the connection is available.
   const cloud = new Cloud();
   let syncTimer = null;
-  // One operation at a time: parallel requests could create two identities for one account.
+  let syncState = 'idle'; // idle | syncing | synced | offline | error
+  const emitSync = (s) => { syncState = s; send('lab:sync', s); };
+  // One cloud operation at a time, so a push and a read never race over the token.
   let queue = Promise.resolve();
   const inTurn = (fn) => { const p = queue.then(fn); queue = p.catch(() => {}); return p; };
-  // u is the account for which the operation started; someone may have switched accounts since then.
-  const keepIdentity = (u, identity) => { if (u.cloud && identity) store.setCloud({ ...u.cloud, ...identity }, u); };
-  const pushNow = async () => {
-    const u = store.user;
-    if (!cloud.configured || !u?.cloud?.joined) return;
-    const row = store.globalRow();
-    // Save the identity first: the refresh token works only once, and the sending itself may fail.
-    keepIdentity(u, (await cloud.session(u.cloud)).identity);
-    await cloud.push(u.cloud, row);
+
+  // Pull the cloud row, merge it into local progress (deterministic, non-destructive),
+  // push the result back. Assumes a connection; throws Offline / errors to the caller.
+  // NOT wrapped in inTurn — callers that need serialising wrap it themselves.
+  const reconcile = async (user) => {
+    const token = await auth.token();
+    const row = await cloud.loadProgress(token, user.id);
+    store.merge(user, row);
+    await cloud.saveProgress(token, user.id, store.snapshot());
+    await cloud.pushRanking(token, user.id, store.globalRow());
+    store.queued = false; store.dirty = false; store.save();
   };
-  const pushGlobal = () => inTurn(pushNow);
-  const syncSoon = () => { clearTimeout(syncTimer); syncTimer = setTimeout(() => pushGlobal().catch(() => {}), 3000); };
-  const globalView = async () => {
-    const c = store.cloud;
-    if (!cloud.configured) return { configured: false };
-    if (!c?.joined) return { configured: true, joined: false };
+  // Load a freshly signed-in user into memory and reconcile with the cloud.
+  const loadProgress = async (user) => { await reconcile(user); emitSync('synced'); };
+
+  // Background sync: updates the indicator, never throws. Used after local changes and on
+  // the reconnect retry timer.
+  const sync = () => inTurn(async () => {
+    if (!store.user || !cloud.configured) return;
+    emitSync('syncing');
+    const before = JSON.stringify(store.snapshot());
     try {
-      const data = await inTurn(async () => {
-        const u = store.user;
-        await pushNow();
-        const seen = await cloud.view(u.cloud);
-        keepIdentity(u, seen.identity);
-        return seen.data;
-      });
+      await reconcile({ id: store.user.id, nick: store.user.name });
+      emitSync('synced');
+      if (JSON.stringify(store.snapshot()) !== before) send('user:refresh', account()); // merge changed local data
+    } catch (e) { emitSync(e instanceof Offline ? 'offline' : 'error'); }
+  });
+  const syncSoon = () => { clearTimeout(syncTimer); syncTimer = setTimeout(() => sync(), 1500); };
+  // Retry on a timer so changes made offline reach the cloud when the connection returns.
+  const retry = setInterval(() => { if (store.user && (store.queued || syncState === 'offline' || syncState === 'error')) sync(); }, 30000);
+  retry.unref?.();
+
+  // The global leaderboard, tied to the authenticated user and their nick. Needs a
+  // connection (it shows other players); offline it reports so.
+  const globalView = async () => {
+    if (!cloud.configured) return { configured: false };
+    await sync(); // push our latest score first so "me" is current
+    try {
+      const data = await inTurn(async () => cloud.view(await auth.token()));
       const top = Array.isArray(data?.top) ? data.top : [];
       const meId = data?.me?.id;
       const rows = top.map((r) => ({ name: r.nick, xp: r.xp, pos: 1 + top.findIndex((o) => o.xp === r.xp), rank: rankOf(r.xp), me: r.id === meId }));
       const me = data?.me ? { name: data.me.nick, xp: data.me.xp, pos: data.me.pos, rank: rankOf(data.me.xp), me: true } : null;
-      return { configured: true, joined: true, rows, me, total: Number(data?.total) || 0 };
-    } catch (e) { return { configured: true, joined: true, error: e.message }; }
+      return { configured: true, rows, me, total: Number(data?.total) || 0, sync: syncState };
+    } catch (e) { return { configured: true, error: e instanceof Offline ? 'offline' : e.message, sync: syncState }; }
+  };
+
+  // Turn an Auth/Cloud error into a short key the window maps to a message.
+  const authError = (e) => {
+    if (e instanceof Offline) return 'offline';
+    const c = String(e.code || '').toLowerCase(), m = String(e.message || '').toLowerCase();
+    if (c.includes('already') || m.includes('already registered') || m.includes('already been registered')) return 'emailTaken';
+    if (c.includes('email_not_confirmed') || m.includes('not confirmed')) return 'notConfirmed';
+    if (c.includes('invalid_credentials') || m.includes('invalid login')) return 'badLogin';
+    if (c.includes('otp_expired') || (m.includes('token') && (m.includes('expired') || m.includes('invalid')))) return 'badCode';
+    if (c.includes('rate') || m.includes('rate limit') || m.includes('security purposes')) return 'tooMany';
+    if (c.includes('weak_password')) return 'passShort';
+    if (m === 'badpass') return 'badPass';
+    return e.message || 'authFail';
   };
   const terms = new Map(); // tab id -> terminal process
   let logLines = [];
@@ -87,50 +123,121 @@ module.exports = function registerLab() {
 
   const state = () => ({ phase: lab.phase, preparing: lab.preparing, socBusy: !!lab.socBusy, error: lab.error, session: lab.readSession(), log: logLines, sites: siteUrls() });
 
-  // Accounts: validation errors come back as text, so that the form can show them.
-  const account = () => ({ profile: store.profile(), paths: store.content(settings.data.lang), unlockShare: UNLOCK_SHARE, badgeDefs: badges.list(settings.data.lang), settings: settings.data, version: app.getVersion() });
+  // The whole screen payload for the window. profile is null when nobody is signed in.
+  const account = (extra = {}) => ({
+    profile: store.profile(), paths: store.content(settings.data.lang), unlockShare: UNLOCK_SHARE,
+    badgeDefs: badges.list(settings.data.lang), settings: settings.data, version: app.getVersion(),
+    email: auth.user?.email || null, ...extra,
+  });
   const attempt = (fn) => { try { fn(); return account(); } catch (e) { return { error: e.message }; } };
-  ipcMain.handle('user:get', account);
-  ipcMain.handle('user:register', (_e, name, pass, tier) => attempt(() => store.register(name, pass, tier)));
-  ipcMain.handle('user:login', (_e, name, pass) => { const r = attempt(() => store.login(name, pass)); syncSoon(); return r; });
-  ipcMain.handle('user:logout', () => attempt(() => store.logout()));
-  ipcMain.handle('user:hint', (_e, id) => attempt(() => store.hint(id)));
-  ipcMain.handle('user:answer', (_e, id, text) => { const r = store.answer(id, text); if (r.xp) syncSoon(); return { ...r, ...account() }; });
-  ipcMain.handle('user:leaderboard', async () => ({ local: store.leaderboard(), global: await globalView() }));
-  ipcMain.handle('user:global', async (_e, on) => {
-    if (!store.user || !cloud.configured) return { error: 'cloudOff' };
-    const u = store.user;
+  ipcMain.handle('user:get', () => account());
+
+  // --- Cloud authentication (Supabase Auth) ---
+  // Decide the first screen. Local-first: a cached session plus a local progress cache
+  // means we open straight into the app (works OFFLINE) and reconcile in the background.
+  ipcMain.handle('auth:boot', async () => {
+    if (!auth.configured) return account({ stage: 'unconfigured' });
+    if (auth.saved?.refresh && store.hasCache) {
+      sync(); // background; the window follows the sync indicator
+      return account({ stage: 'app', sync: 'syncing' });
+    }
+    // No local cache yet (brand-new install, or progress cache missing): needs a connection.
     try {
-      if (on) { store.setCloud({ ...u.cloud, joined: true }, u); await pushGlobal(); }
-      else await inTurn(async () => { await cloud.remove(u.cloud); store.setCloud(null, u); });
-      return { ok: true };
+      const user = await inTurn(() => auth.restore());
+      if (!user) return account({ stage: 'login' });
+      await inTurn(() => loadProgress(user));
+      return account({ stage: 'app' });
     } catch (e) {
-      if (on) store.setCloud({ ...u.cloud, joined: false }, u);
-      return { error: e.message };
+      if (e instanceof Offline) return account({ stage: store.hasCache ? 'app' : 'offline', sync: 'offline' });
+      return account({ stage: 'login' });
     }
   });
-  ipcMain.on('user:activity', () => { if (lab.phase === 'running') store.activity(); });
-  ipcMain.handle('user:password', (_e, oldPass, newPass) => attempt(() => store.changePassword(oldPass, newPass)));
-  ipcMain.handle('user:delete', (_e, pass) => {
-    const c = store.cloud;
-    const r = attempt(() => store.deleteAccount(pass));
-    if (!r.error && c?.id && cloud.configured) inTurn(() => cloud.remove(c)).catch(() => {}); // also remove the entry from the global leaderboard
-    return r;
+  ipcMain.handle('auth:sync', async () => { await sync(); return { sync: syncState }; });
+  ipcMain.handle('auth:signup', async (_e, email, pass, nick, tier) => {
+    nick = String(nick || '').trim();
+    if (!/^[\p{L}\p{N}_-]{3,20}$/u.test(nick)) return { error: 'nickFormat' };
+    const weak = weakReason(pass, { email, nick });
+    if (weak) return { error: weak };
+    try {
+      if (await inTurn(() => cloud.nickTaken(nick))) return { error: 'nickTaken' };
+      const res = await auth.signUp(String(email).trim(), pass, nick, tier);
+      if (res.verify) return { verify: true };
+      await inTurn(() => loadProgress(res.user)); // email confirmation turned off
+      return account({ stage: 'app' });
+    } catch (e) { return { error: authError(e) }; }
+  });
+  ipcMain.handle('auth:verify', async (_e, email, code) => {
+    try {
+      const res = await auth.verifySignup(String(email).trim(), String(code).trim());
+      await inTurn(() => loadProgress(res.user));
+      return account({ stage: 'app' });
+    } catch (e) { return { error: authError(e) }; }
+  });
+  ipcMain.handle('auth:resend', async (_e, email) => {
+    try { await auth.resend(String(email).trim()); return { ok: true }; } catch (e) { return { error: authError(e) }; }
+  });
+  ipcMain.handle('auth:signin', async (_e, email, pass) => {
+    try {
+      const res = await auth.signIn(String(email).trim(), pass);
+      await inTurn(() => loadProgress(res.user));
+      return account({ stage: 'app' });
+    } catch (e) {
+      const key = authError(e);
+      if (key === 'notConfirmed') return { verify: true }; // send them to the code screen
+      return { error: key };
+    }
+  });
+  ipcMain.handle('auth:recover', async (_e, email) => {
+    try { await auth.recover(String(email).trim()); return { ok: true }; } catch (e) { return { error: authError(e) }; }
+  });
+  ipcMain.handle('auth:reset', async (_e, email, code, pass) => {
+    const weak = weakReason(pass, { email });
+    if (weak) return { error: weak };
+    try {
+      const res = await auth.resetPassword(String(email).trim(), String(code).trim(), pass);
+      await inTurn(() => loadProgress(res.user));
+      return account({ stage: 'app' });
+    } catch (e) { return { error: authError(e) }; }
+  });
+  ipcMain.handle('auth:logout', async () => {
+    await sync(); // push anything queued before clearing the local cache
+    try { await auth.signOut(); } catch { /* sign out locally anyway */ }
+    store.clear();
+    emitSync('idle');
+    return account({ stage: 'login' });
+  });
+
+  ipcMain.handle('user:hint', (_e, id) => { store.hint(id); saveSoon(); return account(); });
+  ipcMain.handle('user:answer', (_e, id, text) => { const r = store.answer(id, text); if (store.dirty) saveSoon(); return { ...r, ...account() }; });
+  ipcMain.handle('user:leaderboard', async () => ({ global: await globalView() }));
+  ipcMain.on('user:activity', () => { if (lab.phase === 'running') { store.activity(); saveSoon(); } });
+  ipcMain.handle('user:password', async (_e, oldPass, newPass) => {
+    const weak = weakReason(newPass, { email: auth.user?.email, nick: store.user?.name });
+    if (weak) return { error: weak };
+    try { await auth.changePassword(oldPass, newPass); return { ok: true }; } catch (e) { return { error: authError(e) }; }
+  });
+  ipcMain.handle('user:delete', async (_e, pass) => {
+    try {
+      await auth.deleteAccount(pass);
+      store.clear();
+      emitSync('idle');
+      return account({ stage: 'login' });
+    } catch (e) { return { error: authError(e) }; }
   });
   ipcMain.handle('placement:get', () => placement.questions(settings.data.lang));
   ipcMain.handle('placement:submit', (_e, answers) => {
     const result = placement.grade(answers, settings.data.lang);
-    if (result.passed) store.skip('podstawy');
+    if (result.passed) { store.skip('podstawy'); saveSoon(); }
     return { ...result, ...account() };
   });
-  ipcMain.handle('user:onboarded', () => attempt(() => store.onboarded()));
+  ipcMain.handle('user:onboarded', () => { store.onboarded(); saveSoon(); return account(); });
   // Do not return the whole account: the window saves while the user types and should not be drawn again.
-  ipcMain.handle('user:note', (_e, roomId, text) => { try { store.note(roomId, text); return { ok: true }; } catch (e) { return { error: e.message }; } });
+  ipcMain.handle('user:note', (_e, roomId, text) => { try { store.note(roomId, text); saveSoon(); return { ok: true }; } catch (e) { return { error: e.message }; } });
   ipcMain.handle('user:import', async () => {
     const { canceled, filePaths } = await dialog.showOpenDialog({ filters: [{ name: 'JSON', extensions: ['json'] }], properties: ['openFile'] });
     if (canceled) return account();
     const r = attempt(() => store.importData(JSON.parse(fs.readFileSync(filePaths[0], 'utf8'))));
-    syncSoon();
+    if (store.dirty) saveSoon();
     return r;
   });
   ipcMain.handle('settings:set', (_e, patch) => { settings.set(patch); applySettings(); return account(); });
@@ -221,6 +328,7 @@ module.exports = function registerLab() {
 
   let quitting = false;
   app.on('before-quit', (e) => {
+    if (store.queued) sync(); // best effort: push any queued progress before closing
     if (quitting || (lab.phase === 'idle' && !lab.readSession())) return;
     e.preventDefault();
     const [message, detail, button] = lab.m(lab.preparing ? 'quitBuild' : 'quitLab');

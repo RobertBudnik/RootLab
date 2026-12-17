@@ -53,8 +53,9 @@ flowchart LR
 | `lab/ipc.js` | IPC channels, the terminal, the reminder, cleanup on exit |
 | `lab/updater.js` | checking, downloading and installing a new version from GitHub |
 | `lab/orchestrator.js` | the life cycle of the machines: Lima, base images, copies, the session, SOC |
-| `lab/store.js` | accounts, answers, XP, the streak, statistics, notes |
-| `lab/cloud.js`, `lab/cloud-config.json`, `supabase/ranking.sql` | the optional global leaderboard in Supabase |
+| `lab/store.js` | local-first progress: answers, XP, the streak, statistics, notes, cached on disk and merged with the cloud |
+| `lab/auth.js` | Supabase Auth over fetch: sign-up, email-code verify, sign-in, password reset, session refresh |
+| `lab/cloud.js`, `lab/cloud-config.json`, `supabase/` | cloud progress, the global leaderboard, SQL migrations and the delete-account edge function |
 | `lab/content.js` | room content: lessons, questions, answers, hints |
 | `lab/map.js` | the roadmap: paths, modules, coming-soon rooms, the unlock threshold |
 | `lab/badges.js`, `lab/placement.js` | badges and the Fundamentals test |
@@ -66,7 +67,7 @@ flowchart LR
 | `scripts/` | installing the app, preparing a Mac for development, publishing a release |
 | `test/verify-rooms.js` | solves every task on a live lab |
 
-Some names in the code are Polish because users' data depends on them. For example, `poligon` means “training range”, `konta.json` is the accounts file, and `firma` is the target's company website.
+Some names in the code are Polish because users' data depends on them. For example, `poligon` means “training range”, `postep.json` is the local progress cache, and `firma` is the target's company website.
 
 ## The window and Electron security
 
@@ -194,19 +195,24 @@ Everything is in `~/Library/Application Support/pentest-academy-lab/`:
 
 | File | Content |
 |---|---|
-| `konta.json` | accounts: password hash (scrypt, random salt), solved tasks with XP and time, hints, notes, activity, level |
+| `postep.json` | local cache of the signed-in user's progress: solved tasks with XP and time, hints, notes, activity, level, and a `queued` flag for changes not yet pushed |
+| `sesja.json` | the cached Supabase session (refresh token and user id) that lets the app open offline |
 | `settings.json` | settings (only values from the allowed list) |
 | `session.json` | the end time of the lab session and the addresses of the machines |
 | `pa-base-*.ready` | fingerprints of the base images that were built |
 | `lima/` | Lima downloaded by the app, if the system did not have it |
 
-`konta.json` is saved atomically (a temporary file, then a rename) with `600` permissions. A damaged file is copied to `konta.json.uszkodzony` before the app starts with an empty database. The progress backup from Settings is a JSON file without the password and the salt.
+`postep.json` and `sesja.json` are saved atomically (a temporary file, then a rename) with `600` permissions. There are no local passwords: Supabase Auth hashes and checks them on the server. The progress backup from Settings is a JSON file with progress only, no account data.
 
 The Lima machines are in `~/.lima/pa-*`.
 
-### Global leaderboard
+### Cloud: accounts, progress and the leaderboard
 
-The global leaderboard is optional. The address and the public key of the Supabase project are in [`lab/cloud-config.json`](../lab/cloud-config.json). This key is meant to be public: the rules in the database decide what it can do. Never put the `service_role` key or an `sb_secret_` key there. For tests you can use another project with the variables `ROOTLAB_SUPABASE_URL` and `ROOTLAB_SUPABASE_KEY`. Nothing is sent for accounts that have not joined. After joining, the app signs in anonymously and sends the account name, XP, number of tasks and streak. The rules in [`supabase/ranking.sql`](../supabase/ranking.sql) let each account change only its own row. The scores are sent by the app and are not checked on the server.
+Accounts and progress live in Supabase. The address and the public (anon/publishable) key of the project are in [`lab/cloud-config.json`](../lab/cloud-config.json). This key is meant to be public: Row Level Security decides what it can do. Never put the `service_role` key or an `sb_secret_` key there. For tests you can point at another project with `ROOTLAB_SUPABASE_URL` and `ROOTLAB_SUPABASE_KEY`.
+
+The SQL lives in [`supabase/migrations/`](../supabase/migrations). `profiles` holds the unique public nick (the e-mail stays in `auth.users`), `progress` holds each user's private learning data (owner-only RLS), and `ranking` is the public leaderboard summary (nick, XP, tasks, streak) that everyone can read but only the owner can write. A trigger creates these rows when a user signs up. The scores are sent by the client and are not checked on the server.
+
+The app is **local-first**: progress is read and written locally (`postep.json`) and synced to the cloud in the background. On reconnect the client pulls the remote row and merges it with the local one deterministically — solved tasks are a union (higher XP wins), hints take the max count, notes are last-write-wins by timestamp (a deletion is a tombstone), activity takes the max seconds per day, and `skipped`/`onboarded` combine. Deleting an account goes through the [`delete-account`](../supabase/functions/delete-account) edge function, the only place the `service_role` key is used — on the server, never in the client.
 
 ## Tests
 

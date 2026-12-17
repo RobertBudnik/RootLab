@@ -1,39 +1,37 @@
 'use strict';
-// Global leaderboard in Supabase. No library: Auth and PostgREST through fetch.
-// Every local account has its own anonymous identity in Supabase (id + refresh token in konta.json).
-// We send only: the account name, XP, number of tasks and streak. The key is the anon key, which is public by design.
-const fs = require('fs');
-const path = require('path');
+// Cloud data for a signed-in user: private progress, the public leaderboard row,
+// and nick-availability checks. No library; PostgREST and RPC over fetch.
+// The key is the public anon/publishable key by design. Every write is guarded by
+// Row Level Security, so a user can only touch their own rows. Access tokens come
+// from the Auth module and are passed in per call.
+const { Offline, loadConfig } = require('./auth');
 
-const TIMEOUT = 6000;
-
-function loadConfig() {
-  const env = { url: process.env.ROOTLAB_SUPABASE_URL, key: process.env.ROOTLAB_SUPABASE_KEY };
-  if (env.url && env.key) return env;
-  try { return JSON.parse(fs.readFileSync(path.join(__dirname, 'cloud-config.json'), 'utf8')); } catch { return {}; }
-}
+const TIMEOUT = 10000;
 
 class Cloud {
   constructor({ url, key, fetchImpl = fetch } = loadConfig()) {
     this.url = String(url || '').replace(/\/+$/, '');
     this.key = String(key || '');
     this.fetch = fetchImpl;
-    this.tokens = new Map(); // identity id -> { access, exp }
   }
 
-  get configured() { return /^https:\/\/|^http:\/\/(127\.0\.0\.1|localhost)[:/]/.test(this.url) && this.key.length > 20; }
+  get configured() { return /^https:\/\//.test(this.url) && this.key.length > 20; }
 
   async call(method, route, { body, token, headers = {} } = {}) {
-    const res = await this.fetch(this.url + route, {
-      method,
-      headers: { apikey: this.key, Authorization: `Bearer ${token || this.key}`, 'Content-Type': 'application/json', ...headers },
-      body: body === undefined ? undefined : JSON.stringify(body),
-      signal: AbortSignal.timeout(TIMEOUT),
-    });
+    let res;
+    try {
+      res = await this.fetch(this.url + route, {
+        method,
+        headers: { apikey: this.key, Authorization: `Bearer ${token || this.key}`, 'Content-Type': 'application/json', ...headers },
+        body: body === undefined ? undefined : JSON.stringify(body),
+        signal: AbortSignal.timeout(TIMEOUT),
+      });
+    } catch (e) { throw new Offline(e); }
     const text = await res.text();
     let data = null;
     try { data = text ? JSON.parse(text) : null; } catch { data = text; }
     if (!res.ok) {
+      if (res.status >= 500) throw new Offline(new Error(`HTTP ${res.status}`));
       const msg = data?.msg || data?.message || data?.error_description || data?.error || `HTTP ${res.status}`;
       const err = new Error(String(msg));
       err.status = res.status;
@@ -42,48 +40,38 @@ class Cloud {
     return data;
   }
 
-  remember(auth) {
-    this.tokens.set(auth.user.id, { access: auth.access_token, exp: Date.now() + (auth.expires_in - 60) * 1000 });
-    return { id: auth.user.id, refresh: auth.refresh_token };
+  // Is the nick free? Uses the public anon key (runs before sign-up). citext in the
+  // DB makes this case-insensitive, so we compare lowercased here too.
+  async nickTaken(nick) {
+    const q = encodeURIComponent(String(nick).trim().toLowerCase());
+    const rows = await this.call('GET', `/rest/v1/profiles?select=id&nick=eq.${q}&limit=1`);
+    return Array.isArray(rows) && rows.length > 0;
   }
 
-  // Returns { identity, token }. identity is what has to be saved with the account (it can change after a refresh).
-  async session(identity) {
-    if (identity?.id) {
-      const t = this.tokens.get(identity.id);
-      if (t && t.exp > Date.now()) return { identity, token: t.access };
-      try {
-        const auth = await this.call('POST', '/auth/v1/token?grant_type=refresh_token', { body: { refresh_token: identity.refresh } });
-        return { identity: this.remember(auth), token: auth.access_token };
-      } catch (e) {
-        if (![400, 401, 403].includes(e.status)) throw e; // network or rate limit: try later, do not create a new identity
-      }
-    }
-    const auth = await this.call('POST', '/auth/v1/signup', { body: { data: {} } });
-    return { identity: this.remember(auth), token: auth.access_token };
+  // The private progress row, or null for a brand-new account before its row exists.
+  async loadProgress(token, id) {
+    const rows = await this.call('GET', `/rest/v1/progress?select=*&id=eq.${encodeURIComponent(id)}&limit=1`, { token });
+    return Array.isArray(rows) && rows[0] ? rows[0] : null;
   }
 
-  async push(identity, row) {
-    const s = await this.session(identity);
-    await this.call('POST', '/rest/v1/ranking?on_conflict=id', {
-      token: s.token,
+  async saveProgress(token, id, data) {
+    await this.call('POST', '/rest/v1/progress?on_conflict=id', {
+      token,
       headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
-      body: { id: s.identity.id, ...row, updated_at: new Date().toISOString() },
+      body: { id, ...data, updated_at: new Date().toISOString() },
     });
-    return s.identity;
   }
 
-  async view(identity) {
-    const s = identity?.id ? await this.session(identity) : null;
-    const data = await this.call('POST', '/rest/v1/rpc/ranking_widok', { token: s?.token, body: {} });
-    return { identity: s?.identity || identity, data };
+  async pushRanking(token, id, row) {
+    await this.call('POST', '/rest/v1/ranking?on_conflict=id', {
+      token,
+      headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+      body: { id, ...row, updated_at: new Date().toISOString() },
+    });
   }
 
-  async remove(identity) {
-    if (!identity?.id) return;
-    const s = await this.session(identity);
-    await this.call('DELETE', `/rest/v1/ranking?id=eq.${encodeURIComponent(s.identity.id)}`, { token: s.token });
-    this.tokens.delete(s.identity.id);
+  async view(token) {
+    return this.call('POST', '/rest/v1/rpc/ranking_widok', { token, body: {} });
   }
 }
 

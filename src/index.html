@@ -14,24 +14,7 @@
     <div id="ppreview"></div>
   </div>
   <div class="authside">
-    <form id="authform">
-      <h2 id="atitle"></h2>
-      <p class="mut" id="asub"></p>
-      <div class="field"><label for="aname" data-t="nick"></label><input class="fi" id="aname" autocomplete="off" spellcheck="false" required></div>
-      <div class="field"><label for="apass" data-t="password"></label><input class="fi" id="apass" type="password" required></div>
-      <div class="field" id="atier">
-        <span class="label" data-t="yourLevel"></span>
-        <div class="seg wide">
-          <button type="button" data-tier="zero"></button>
-          <button type="button" data-tier="basic" class="on"></button>
-          <button type="button" data-tier="adv"></button>
-        </div>
-      </div>
-      <div class="err" id="aerr"></div>
-      <button class="btn" id="asubmit"></button>
-      <button type="button" class="link" id="aswitch"></button>
-      <div class="langs"><button type="button" data-lang="pl">Polski</button><span aria-hidden="true">·</span><button type="button" data-lang="en">English</button></div>
-    </form>
+    <div id="authcard"></div>
   </div>
 </section>
 <div id="app" hidden>
@@ -45,6 +28,7 @@
     </nav>
     <div class="sp"></div>
     <button class="sideitem" id="labbadge" hidden><i class="dot"></i><span class="navtext"></span></button>
+    <button class="sideitem" id="syncitem" hidden><i class="dot"></i><span class="navtext"></span></button>
     <button class="sideitem" id="themebtn"></button>
     <button class="userchip" id="avatar"><span class="avatar" id="cinitial"></span><span class="usertext"><b id="cname"></b><span id="cmeta"></span></span></button>
   </aside>
@@ -87,5 +71,5 @@
 <div id="tour" hidden><div class="card"><div class="dots" id="tourdots"></div><h2 id="tourtitle"></h2><p id="tourtext"></p>
   <div class="labline"><button class="link" id="tourskip"></button><span class="sp"></span><button class="btn" id="tournext"></button></div></div></div>
 <script src="../node_modules/@xterm/xterm/lib/xterm.js"></script><script src="../node_modules/@xterm/addon-fit/lib/addon-fit.js"></script><script src="../node_modules/@xterm/addon-search/lib/addon-search.js"></script>
-<script src="icons.js"></script><script src="i18n.js"></script><script src="labpane.js"></script><script src="app.js"></script>
+<script src="icons.js"></script><script src="i18n.js"></script><script src="password.js"></script><script src="labpane.js"></script><script src="app.js"></script>
 </body></html>

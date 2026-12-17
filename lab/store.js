@@ -1,6 +1,12 @@
 'use strict';
-// Local accounts and progress. One JSON file; passwords only as scrypt hashes.
-const crypto = require('crypto');
+// Per-user learning progress. Local-first: the signed-in user's progress is held in
+// memory and cached on disk (postep.json), so the app opens and works OFFLINE after the
+// first sign-in. Changes are made locally and queued; the IPC layer pushes them to the
+// cloud (Supabase, Row Level Security per user) and reconciles on reconnect.
+//
+// There are no local accounts or passwords here any more: sign-in lives in auth.js,
+// the cloud row in cloud.js. All the XP / streak / statistics / content logic is kept
+// and works on one in-memory user object.
 const fs = require('fs');
 const path = require('path');
 const { PATHS } = require('./content');
@@ -9,7 +15,7 @@ const badges = require('./badges');
 
 const TASK_XP = { 1: 10, 2: 20, 3: 30 };
 // XP left after revealing hints. With three hints the first is free, the second takes a quarter, the third a half.
-// A single hint takes a half. u.hints[id] is the number of revealed hints (true in accounts from before 1.17).
+// A single hint takes a half. u.hints[id] is the number of revealed hints.
 const shown = (u, task) => Math.min(Number(u?.hints?.[task.id] || 0), task.hints.length);
 const xpAfter = (task, level, n) => Math.round(TASK_XP[level] * (task.hints.length === 1 ? [1, 0.5] : [1, 1, 0.75, 0.5])[n]);
 const RANKS = [0, 100, 300, 600, 1000, 1400]; // XP thresholds; the names of the ranks are in the translations
@@ -22,9 +28,9 @@ const day = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).p
 const xpOf = (u) => Object.values(u.solved).reduce((sum, s) => sum + s.xp, 0);
 
 const TIERS = ['zero', 'basic', 'adv'];
-const hashPass = (pass, salt) => crypto.scryptSync(String(pass), salt, 64).toString('hex');
-const checkPass = (u, pass) => crypto.timingSafeEqual(Buffer.from(hashPass(pass, u.salt), 'hex'), Buffer.from(u.hash, 'hex'));
 const activeDays = (u) => new Set(Object.values(u.solved).map((s) => day(new Date(s.at))));
+// Live notes only (a deletion is kept as a tombstone { at, del } for cross-device merge).
+const liveNotes = (notes) => Object.fromEntries(Object.entries(notes || {}).filter(([id, n]) => ROOMS.has(id) && n && !n.del && typeof n.text === 'string'));
 
 // Number of days with a solved task in the current streak. One missed day in 7 does not break it;
 // today without a task does not count as missed yet.
@@ -68,59 +74,108 @@ function stats(u, now = new Date()) {
 }
 
 const NOTE_MAX = 20000;
+const empty = () => ({ solved: {}, hints: {}, notes: {}, activity: { last: 0, days: {} }, skipped: [] });
 
-class Store {
+// Deterministic, non-destructive merge of a remote snapshot into a local one.
+// Rules (also stated in the PR): solved = union, higher XP per task wins; hints = max
+// count per task; notes = last write wins by timestamp (a deletion tombstone counts);
+// activity = max seconds per day; skipped = union; onboarded = either; tier = local
+// unless it is still the default and remote is set.
+function mergeData(local, remote) {
+  const a = { ...empty(), ...local }, b = { ...empty(), ...remote };
+  const solved = { ...b.solved };
+  for (const [id, s] of Object.entries(a.solved || {})) {
+    if (!solved[id] || (s?.xp || 0) > (solved[id].xp || 0)) solved[id] = s;
+  }
+  const hints = { ...b.hints };
+  for (const [id, n] of Object.entries(a.hints || {})) hints[id] = Math.max(Number(n) || 0, Number(hints[id]) || 0);
+  const notes = { ...b.notes };
+  for (const [id, n] of Object.entries(a.notes || {})) {
+    if (!notes[id] || (n?.at || 0) >= (notes[id].at || 0)) notes[id] = n;
+  }
+  const days = { ...(b.activity?.days || {}) };
+  for (const [d, sec] of Object.entries(a.activity?.days || {})) days[d] = Math.max(Number(sec) || 0, Number(days[d]) || 0);
+  const activity = { last: Math.max(a.activity?.last || 0, b.activity?.last || 0), days };
+  const skipped = [...new Set([...(a.skipped || []), ...(b.skipped || [])])];
+  const tier = TIERS.includes(a.tier) && a.tier !== 'zero' ? a.tier : (TIERS.includes(b.tier) ? b.tier : a.tier || 'zero');
+  return { solved, hints, notes, activity, skipped, tier, onboarded: !!(a.onboarded || b.onboarded) };
+}
+
+// One signed-in user's progress, in memory and cached on disk. Mutating methods write
+// the cache and set `queued` (local changes not yet pushed) and `dirty` (push needed).
+class Progress {
   constructor(dir) {
-    this.file = path.join(dir, 'konta.json');
-    try { this.db = JSON.parse(fs.readFileSync(this.file, 'utf8')); } catch (e) {
-      if (e.code !== 'ENOENT') fs.copyFileSync(this.file, `${this.file}.uszkodzony`);
-      this.db = { current: null, users: {} };
-    }
+    this.file = path.join(dir, 'postep.json');
+    this.user = null;
+    this.updatedAt = 0;
+    this.queued = false;
+    this.dirty = false;
+    try {
+      const c = JSON.parse(fs.readFileSync(this.file, 'utf8'));
+      if (c && c.id && c.nick) this._set(c.id, c.nick, c.data || {}, c.updatedAt || 0, !!c.queued);
+    } catch { /* no cache yet */ }
   }
 
+  _set(id, nick, data, updatedAt, queued) {
+    const d = { ...empty(), ...data };
+    this.user = {
+      id, name: nick,
+      tier: TIERS.includes(d.tier) ? d.tier : 'zero',
+      onboarded: !!d.onboarded,
+      solved: d.solved && typeof d.solved === 'object' ? d.solved : {},
+      hints: d.hints && typeof d.hints === 'object' ? d.hints : {},
+      notes: d.notes && typeof d.notes === 'object' ? d.notes : {},
+      activity: d.activity && typeof d.activity === 'object' ? d.activity : { last: 0, days: {} },
+      skipped: Array.isArray(d.skipped) ? d.skipped : [],
+    };
+    this.updatedAt = updatedAt || 0;
+    this.queued = !!queued;
+  }
+
+  get hasCache() { return !!this.user; }
+  get cachedUser() { return this.user ? { id: this.user.id, nick: this.user.name } : null; }
+
   save() {
+    if (!this.user) return;
+    const c = { id: this.user.id, nick: this.user.name, updatedAt: this.updatedAt, queued: this.queued, data: this.snapshot() };
     fs.mkdirSync(path.dirname(this.file), { recursive: true });
-    fs.writeFileSync(`${this.file}.tmp`, JSON.stringify(this.db), { mode: 0o600 });
+    fs.writeFileSync(`${this.file}.tmp`, JSON.stringify(c), { mode: 0o600 });
     fs.renameSync(`${this.file}.tmp`, this.file);
   }
 
-  get user() { return this.db.current && Object.hasOwn(this.db.users, this.db.current) ? this.db.users[this.db.current] : null; }
+  // A local change happened: stamp it, queue a cloud push, cache to disk.
+  _touch() { this.updatedAt = Date.now(); this.queued = true; this.dirty = true; this.save(); }
 
-  register(name, pass, tier) {
-    name = String(name).trim();
-    if (!/^[\p{L}\p{N}_-]{3,20}$/u.test(name)) throw new Error('nickFormat');
-    if (String(pass).length < 6) throw new Error('passShort');
-    if (Object.keys(this.db.users).some((n) => n.toLowerCase() === name.toLowerCase())) throw new Error('nickTaken');
-    const salt = crypto.randomBytes(16).toString('hex');
-    this.db.users[name] = { name, salt, hash: hashPass(pass, salt), createdAt: Date.now(), tier: TIERS.includes(tier) ? tier : 'zero', solved: {}, hints: {} };
-    this.db.current = name;
+  // Load a user from auth ({ id, nick }) and a cloud progress row (null = fresh account).
+  // Used on the first sign-in with an account the cache does not already hold.
+  load(authUser, row) {
+    this._set(authUser.id, authUser.nick, row || {}, row?.updated_at ? Date.parse(row.updated_at) || 0 : 0, false);
+    this.dirty = false;
     this.save();
   }
 
-  login(name, pass) {
-    const u = Object.values(this.db.users).find((x) => x.name.toLowerCase() === String(name).trim().toLowerCase());
-    if (!u || !checkPass(u, pass)) throw new Error('badLogin');
-    this.db.current = u.name;
+  // Reconcile a cloud row into the in-memory user (same account). Marks the result as
+  // queued so the merged state is pushed back up.
+  merge(authUser, row) {
+    if (!this.user || this.user.id !== authUser.id) return this.load(authUser, row);
+    const merged = mergeData(this.snapshot(), row || {});
+    this.user = { id: this.user.id, name: authUser.nick || this.user.name, ...merged };
+    this.updatedAt = Date.now();
+    this.queued = true;
+    this.dirty = true;
     this.save();
   }
 
-  logout() { this.db.current = null; this.save(); }
+  clear() {
+    this.user = null; this.updatedAt = 0; this.queued = false; this.dirty = false;
+    try { fs.unlinkSync(this.file); } catch { /* none */ }
+  }
 
-  changePassword(oldPass, newPass) {
+  // The blob stored in the cloud progress row (keeps note tombstones for cross-device delete).
+  snapshot() {
     const u = this.user;
-    if (!u || !checkPass(u, oldPass)) throw new Error('badPass');
-    if (String(newPass).length < 6) throw new Error('passShort');
-    u.salt = crypto.randomBytes(16).toString('hex');
-    u.hash = hashPass(newPass, u.salt);
-    this.save();
-  }
-
-  deleteAccount(pass) {
-    const u = this.user;
-    if (!u || !checkPass(u, pass)) throw new Error('badPass');
-    delete this.db.users[u.name];
-    this.db.current = null;
-    this.save();
+    if (!u) return null;
+    return { solved: u.solved, hints: u.hints, notes: u.notes, activity: u.activity, skipped: u.skipped, tier: u.tier, onboarded: !!u.onboarded };
   }
 
   // Loads a progress backup into the signed-in account; removes nothing.
@@ -133,12 +188,12 @@ class Store {
       const allowed = task.hints.map((_, i) => xpAfter(task, task.room.level, i + 1));
       u.solved[id] = { xp: allowed.includes(s.xp) ? s.xp : full, at: Math.min(s.at, Date.now()) };
     }
-    // Notes from the backup are used only where the account has none yet.
+    // Notes from the backup are used only where the account has no live note yet.
     u.notes ||= {};
     for (const [id, n] of Object.entries(data.notes && typeof data.notes === 'object' ? data.notes : {})) {
-      if (ROOMS.has(id) && !u.notes[id] && typeof n?.text === 'string' && n.text.trim()) u.notes[id] = { text: n.text.slice(0, NOTE_MAX), at: Number.isFinite(n.at) ? n.at : Date.now() };
+      if (ROOMS.has(id) && !(u.notes[id] && !u.notes[id].del) && typeof n?.text === 'string' && n.text.trim()) u.notes[id] = { text: n.text.slice(0, NOTE_MAX), at: Number.isFinite(n.at) ? n.at : Date.now() };
     }
-    this.save();
+    this._touch();
   }
 
   // A trace of activity (typing in the terminal, an answer). Counts gaps shorter than 5 minutes.
@@ -152,7 +207,7 @@ class Store {
       u.activity.days[key] = (u.activity.days[key] || 0) + Math.round(gap / 1000);
     }
     u.activity.last = now;
-    this.save();
+    this._touch();
   }
 
   // A passed Fundamentals test: the path counts as done when checking locks.
@@ -160,20 +215,20 @@ class Store {
     const u = this.user;
     if (!u) return;
     u.skipped = [...new Set([...(u.skipped || []), pathId])];
-    this.save();
+    this._touch();
   }
 
-  onboarded() { if (this.user) { this.user.onboarded = true; this.save(); } }
+  onboarded() { if (this.user) { this.user.onboarded = true; this._touch(); } }
 
-  // The learner's own notes in a room. An empty text removes the note.
+  // The learner's own notes in a room. An empty text removes the note (kept as a tombstone).
   note(roomId, text) {
     const u = this.user;
     if (!u || !ROOMS.has(roomId)) throw new Error('badRoom');
     const t = String(text ?? '').slice(0, NOTE_MAX);
     u.notes ||= {};
     if (t.trim()) u.notes[roomId] = { text: t, at: Date.now() };
-    else delete u.notes[roomId];
-    this.save();
+    else u.notes[roomId] = { at: Date.now(), del: true };
+    this._touch();
   }
 
   profile() {
@@ -184,7 +239,7 @@ class Store {
     return {
       name: u.name, xp, streak: streak(u), week: week(u), tier: u.tier || 'zero',
       rank: rankOf(xp), rankXp: RANKS[rankOf(xp)], onboarded: !!u.onboarded, stats: stats(u), skipped: u.skipped || [],
-      notes: Object.fromEntries(Object.entries(u.notes || {}).filter(([id]) => ROOMS.has(id))),
+      notes: liveNotes(u.notes),
       badges: badges.earned(u, { rooms: ROOMS, paths: MAP_PATHS, streak: streak(u), xp }),
       next: next > 0 ? { xp: RANKS[next], rank: next } : null,
       solved: Object.keys(u.solved).filter((id) => TASKS.has(id)),
@@ -221,7 +276,7 @@ class Store {
   hint(id) {
     if (!this.user || !TASKS.has(id) || this.user.solved[id]) return;
     this.user.hints[id] = Math.min(shown(this.user, TASKS.get(id)) + 1, TASKS.get(id).hints.length);
-    this.save();
+    this._touch();
   }
 
   answer(id, text) {
@@ -233,39 +288,21 @@ class Store {
     if (u.solved[id]) return { ok: true, xp: 0 };
     const xp = xpAfter(task, task.room.level, shown(u, task));
     u.solved[id] = { xp, at: Date.now() };
-    this.activity();
+    this.activity(); // stamps, queues and caches
     return { ok: true, xp };
   }
 
-  // The signed-in player with two players above and two below.
-  leaderboard() {
-    const rows = Object.values(this.db.users)
-      .map((u) => ({ name: u.name, xp: xpOf(u), me: u.name === this.db.current }))
-      .sort((a, b) => b.xp - a.xp || a.name.localeCompare(b.name))
-      .map((r, i) => ({ ...r, pos: i + 1, rank: rankOf(r.xp) }));
-    const mine = Math.max(0, rows.findIndex((r) => r.me));
-    const from = Math.max(0, Math.min(mine - 2, rows.length - 5));
-    return rows.slice(from, from + 5);
-  }
-
-  // Global leaderboard: whether the account joined, its anonymous identity in Supabase and the data to send.
-  get cloud() { return this.user?.cloud || null; }
-  setCloud(c, u = this.user) {
-    if (!u) return;
-    if (c) u.cloud = { joined: !!c.joined, id: c.id || null, refresh: c.refresh || null };
-    else delete u.cloud;
-    this.save();
-  }
+  // The public leaderboard summary for this user: nick, XP, number of tasks and streak.
   globalRow() {
     const u = this.user;
     return u && { nick: u.name, xp: xpOf(u), zadania: Object.keys(u.solved).filter((id) => TASKS.has(id)).length, seria: streak(u) };
   }
 
-  // For a future leaderboard website: without the password and the salt.
+  // A progress backup the learner can save to a file: no account data, just progress.
   exportData() {
     const u = this.user;
-    return u && { format: 'pentest-academy-profil', version: 1, name: u.name, createdAt: u.createdAt, xp: xpOf(u), solved: u.solved, hints: Object.keys(u.hints), notes: u.notes || {} };
+    return u && { format: 'pentest-academy-profil', version: 1, name: u.name, xp: xpOf(u), solved: u.solved, hints: Object.keys(u.hints), notes: liveNotes(u.notes) };
   }
 }
 
-module.exports = { Store, TASKS, streak, stats, day, activeDays, rankOf };
+module.exports = { Progress, TASKS, streak, stats, day, activeDays, rankOf, mergeData };
