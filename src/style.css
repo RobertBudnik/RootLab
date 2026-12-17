@@ -224,9 +224,15 @@ button.node:not(:disabled):hover{border-color:var(--accent)}.node:disabled{opaci
 #roompane{padding:0 48px 40px;display:flex;flex-direction:column;gap:16px}#roompane>*{flex:none}
 .acchead{display:flex;gap:14px;align-items:center;width:100%;background:none;border:0;padding:16px 22px;text-align:left}.acchead .ltext .t{font-size:14.5px}.acchead .icon{color:var(--ink-secondary)}
 .acc.now .acchead{background:var(--accent-tint);--ink-secondary:var(--on-tint-secondary)}.acc.todo:not(.open) .t{color:var(--ink-secondary)}
+.learnbox{border:var(--line) solid var(--border);border-radius:var(--r-control);margin-bottom:18px;overflow:hidden}.learnbox.open{background:var(--bg)}
+.learnhead{display:flex;align-items:center;gap:10px;width:100%;background:none;border:0;padding:12px 16px;font-size:13px;font-weight:600;color:var(--ink-secondary);text-transform:uppercase;letter-spacing:.3px}.learnhead:hover{color:var(--ink)}.learnhead .sp{flex:1}
+.learnbox .theory{padding:2px 16px 16px}
 .accbody{padding:4px 22px 22px}.acc.now .accbody{padding-top:18px}.theory{line-height:1.6}.theory p{margin:0 0 10px}.theory ul,.theory ol{padding-left:20px}
 .q{margin-top:18px;position:relative}.qtext{font-weight:600;margin-bottom:8px}.qtext .mut{font-weight:500}.q form{display:flex;gap:8px;flex-wrap:wrap}.q form .fi{flex:1 1 160px}.q form .btn,.q form .ghost{padding:9px 16px}
 .q.solved .qtext{color:var(--ink-secondary)}.hint{font-size:13px;margin-top:8px;padding:10px 14px;background:var(--bg);border-radius:var(--r-control)}.q .err{margin-top:6px}
+.story{margin:0 0 10px;line-height:1.6}.q+.q:has(.story){border-top:1px solid var(--border);padding-top:18px}
+.hint{line-height:1.55}.hint b{display:block;margin-bottom:2px}.q>.hintbtn{margin-top:10px;font-size:13px}
+.why{margin-top:10px;padding:12px 14px;border-left:3px solid var(--accent);background:var(--bg);border-radius:0 var(--r-control) var(--r-control) 0;font-size:13px;line-height:1.6;color:var(--ink)}.why b{display:block;margin-bottom:2px}
 .finished{display:flex;flex-direction:column;align-items:flex-start;gap:16px}.fstats{display:flex;gap:18px;flex-wrap:wrap;margin-top:6px;color:var(--ink-secondary)}.fstats b{color:var(--ink)}.fstats .xptext{color:var(--accent-text)}
 .finished .btn{white-space:normal}
 .notes textarea{min-height:120px;resize:vertical;display:block;margin-top:12px}.notes .between b{display:flex;gap:8px;align-items:center}

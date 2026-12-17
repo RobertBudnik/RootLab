@@ -86,7 +86,8 @@ Attack only the machines of this lab, or systems whose owner has given you writt
 
 - Rooms and tasks: [`lab/content.js`](lab/content.js), the map of paths: [`lab/map.js`](lab/map.js).
 - Machines and their services: [`lab/scenarios/poligon/`](lab/scenarios/poligon/).
-- With the lab running, `node test/verify-rooms.js` solves every task on the live machines and checks that the answer is correct.
+- `npm test` runs offline correctness checks (`test/healthcheck.js`): texts, room content, accounts, settings and more.
+- With the lab running, `npm run sprawdz-lab` (`test/verify-rooms.js`) solves every task on the live machines and checks that the answer is correct.
 
 The details, including how to add a room, are in the [architecture guide](docs/ARCHITECTURE.md#how-to-add-a-room).
 

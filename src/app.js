@@ -9,6 +9,7 @@ let badgeDefs = [];
 let view = 'learn', roomId = null, ip = null, socIp = null, socBusy = false, registering = true, tier = 'basic';
 let filter = { q: '', mode: 'all' };
 let openSections = new Set();
+let theoryOpen = new Set();
 window.T = () => I18N[settings.lang] || I18N.pl;
 const t = () => window.T();
 const errorText = (code) => t().errors[code] || code;
@@ -133,7 +134,7 @@ function page(name, html) {
   LabPane.show(false); shell();
 }
 
-const note = () => (settings.lang === 'pl' ? '' : `<p class="mut small">${esc(t().polishOnly)}</p>`);
+const note = () => '';
 
 // The room used last, or if there is none, the first unfinished one in the open paths at the player's level.
 function nextRoom() {
@@ -194,7 +195,7 @@ function quickStats() {
 
 // Search without Polish characters and letter case: “łamanie” finds “lamanie”.
 const fold = (s) => String(s).toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/ł/g, 'l');
-const roomText = (r) => fold([r.title, ...r.sections.map((s) => s.title), ...r.tasks.map((q) => q.question), pathOf(r.id)?.title || '', profile.notes?.[r.id]?.text || ''].join(' '));
+const roomText = (r) => fold([r.title, ...r.sections.map((s) => s.title), ...r.tasks.map((q) => `${q.story} ${q.question}`), pathOf(r.id)?.title || '', profile.notes?.[r.id]?.text || ''].join(' '));
 
 function searchResults() {
   const x = t(), q = fold(filter.q.trim());
@@ -304,13 +305,17 @@ async function showPlacement(backTo) {
   step();
 }
 
+// `text` in stories, questions and hints is shown as code. The text is already escaped.
+const code = (s) => s.replace(/`([^`]+)`/g, '<code>$1</code>').replace(/&lt;(\/?(?:b|code))&gt;/g, '<$1>');
 function question(q, n, fill) {
   const x = t(), ok = solved(q.id);
   return `<div class="q ${ok ? 'solved' : ''}" data-task="${q.id}">
-    <div class="qtext">${n}. ${fill(esc(q.question))} <span class="mut small">${q.xp} XP</span></div>
-    ${ok ? `<div class="good">${icon('checkmark', 14)}${x.solved}</div>` : `<form><input class="fi" placeholder="${x.yourAnswer}" autocomplete="off" spellcheck="false">
-      <button class="btn">${x.check}</button>${q.hint ? '' : `<button type="button" class="ghost hintbtn" title="${x.hintTitle}">${x.hint}</button>`}</form>
-    ${q.hint ? `<div class="hint">${fill(esc(q.hint))}</div>` : ''}<div class="err"></div>`}
+    ${q.story ? `<p class="story">${code(fill(esc(q.story)))}</p>` : ''}
+    <div class="qtext">${n}. ${code(fill(esc(q.question)))} <span class="mut small">${ok ? profile.solvedXp[q.id] : q.xp} XP</span></div>
+    ${ok ? `<div class="good">${icon('checkmark', 14)}${x.solved}</div>${q.why ? `<div class="why"><b>${x.whyTitle}</b> ${code(fill(esc(q.why)))}</div>` : ''}` : `<form><input class="fi" placeholder="${x.yourAnswer}" autocomplete="off" spellcheck="false">
+      <button class="btn">${x.check}</button>${q.hintCount === 1 && q.nextXp !== null ? `<button type="button" class="ghost hintbtn" title="${x.hintTitle}">${x.hint}</button>` : ''}</form><div class="err"></div>
+    ${q.hints.map((h, i) => `<div class="hint">${q.hintCount > 1 ? `<b>${x.hintNames[i]}</b>` : ''}${code(fill(esc(h)))}</div>`).join('')}
+    ${q.hintCount > 1 && q.nextXp !== null ? `<button type="button" class="link hintbtn">${x.hintMore(q.hints.length + 1, q.hintCount, q.nextXp === q.xp ? null : q.nextXp)}</button>` : ''}`}
   </div>`;
 }
 
@@ -369,7 +374,7 @@ function roomPane() {
     const body = s.tasks.map((q) => question(q, ++n, fill)).join('');
     return `<section class="acc ${open ? 'open' : ''} ${now ? 'now' : all ? '' : 'todo'}"><button class="acchead" data-section="${i}" aria-expanded="${open}">
       ${mark(i + 1, all ? 'ok' : now ? 'now' : '', 's')}<span class="ltext"><span class="t">${esc(s.title)}</span><span class="d">${all ? x.taskDone : `${done(s.tasks)}/${s.tasks.length} ${x.tasksWord}`}</span></span>${icon(open ? 'chevron-up' : 'chevron-down', 16)}</button>
-      <div class="accbody" ${open ? '' : 'hidden'}><div class="theory">${fill(s.text)}</div>${body}</div></section>`;
+      <div class="accbody" ${open ? '' : 'hidden'}><div class="learnbox ${theoryOpen.has(i) ? 'open' : ''}"><button type="button" class="learnhead" data-theory="${i}">${icon('note', 16)}<span>${x.theoryTitle}</span><span class="sp"></span>${icon(theoryOpen.has(i) ? 'chevron-up' : 'chevron-down', 16)}</button><div class="theory" ${theoryOpen.has(i) ? '' : 'hidden'}>${fill(s.text)}</div></div>${body}</div></section>`;
   }).join('')}</div>` + notesPanel(r) + (done(r.tasks) === r.tasks.length ? finished(r) : '');
   const note$ = $('#notetext');
   note$.dataset.room = roomId;
@@ -393,7 +398,12 @@ function roomPane() {
   if (nextBtn) nextBtn.onclick = () => openRoom(nextBtn.dataset.next);
   $$('#roompane [data-section]').forEach((b) => { b.onclick = () => {
     const i = Number(b.dataset.section);
-    if (!openSections.delete(i)) openSections.add(i);
+    if (openSections.has(i)) openSections.delete(i); else openSections = new Set([i]);
+    roomPane(); paint();
+  }; });
+  $$('#roompane [data-theory]').forEach((b) => { b.onclick = () => {
+    const i = Number(b.dataset.theory);
+    if (!theoryOpen.delete(i)) theoryOpen.add(i);
     roomPane(); paint();
   }; });
   $$('#roompane [data-task]').forEach((card) => {
@@ -441,6 +451,7 @@ function openRoom(id) {
   const r = rooms().find((y) => y.id === id);
   const first = r.sections.findIndex((s) => done(s.tasks) < s.tasks.length);
   openSections = new Set([Math.max(0, first)]);
+  theoryOpen = new Set(r.sections.map((_, i) => i));
   $('#roompane').innerHTML = '';
   shell(); roomPane();
   $('#roomtasks').scrollTop = 0;
