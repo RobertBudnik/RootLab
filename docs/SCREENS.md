@@ -2,7 +2,7 @@
 
 Every RootLab screen, one by one: what you see on it, how to use it and how it works inside. The screenshots show the interface after the redesign (version 1.16) and a demo account with a few weeks of learning. The interface is in English here, but the room content is in Polish.
 
-Interface code: [`src/app.js`](../src/app.js) draws the screens, [`src/labpane.js`](../src/labpane.js) handles the lab panel and the terminal, and [`src/i18n.js`](../src/i18n.js) keeps the texts in Polish and English. The look is described in [`src/style.css`](../src/style.css): the colours are variables in `:root`, and the dark theme only changes these variables. The icons are one set of line SVGs in [`src/icons.js`](../src/icons.js). The Inter font is bundled with the app, so nothing is loaded from the internet. The window has no access to the file system or to Node.js. It asks the main process to do every operation through the IPC channels described in the [architecture guide](ARCHITECTURE.md#ipc-channels).
+Interface code: [`src/app.js`](../src/app.js) draws the screens, [`src/labpane.js`](../src/labpane.js) handles the lab panel and the terminal, and [`src/i18n.js`](../src/i18n.js) keeps the texts in Polish and English. The look is described in [`src/style.css`](../src/style.css): the colours are variables in `:root`, and the dark theme only changes these variables. The logo is in [`src/logo.svg`](../src/logo.svg) and the app icon in [`build/icon.svg`](../build/icon.svg). The icons are one set of line SVGs in [`src/icons.js`](../src/icons.js). The Inter font is bundled with the app, so nothing is loaded from the internet. The window has no access to the file system or to Node.js. It asks the main process to do every operation through the IPC channels described in the [architecture guide](ARCHITECTURE.md#ipc-channels).
 
 **List of screens**
 
@@ -52,9 +52,9 @@ The main screen. On the left there is a fixed sidebar with the menu, the theme s
 - **The “Back to room” card** with the unfinished room you used last. If there is none, the card suggests the first unfinished room in an open path at your level.
 - **A strip with four numbers:** rank, total XP, streak and the number of finished rooms.
 - **Search** (described below).
-- **The roadmap:** the Fundamentals at the top and three career paths below. Every row shows a description, the number of finished rooms and the progress. Locked paths have a padlock. The “You are here” tag marks the path with the suggested room.
+- **The roadmap:** a tree. The Fundamentals are the trunk, and below them the map splits into three career paths. Every card is a module with its number of rooms and a ring that shows the progress. Click a card to open its path at that module, or the name of a branch to open the whole path. The modules of locked paths have a padlock, and the card in the middle has a button that starts the Fundamentals test. The “You are here” tag marks the module with the suggested room.
 
-**How it works.** `showLearn()` and `nextRoom()` in `app.js`. The map of paths is in [`lab/map.js`](../lab/map.js): a path has modules, and a module has rooms or coming-soon entries marked with `soon()`. A room can belong to several paths (e.g. cryptography is in both Fundamentals and Forensics), but its progress is counted once.
+**How it works.** `showLearn()`, `tree()` and `nextRoom()` in `app.js`. The map of paths is in [`lab/map.js`](../lab/map.js): a path has modules, and a module has rooms or coming-soon entries marked with `soon()`. A room can belong to several paths (e.g. cryptography is in both Fundamentals and Forensics), but its progress is counted once.
 
 ## 4. Room search
 
@@ -62,7 +62,7 @@ The main screen. On the left there is a fixed sidebar with the menu, the theme s
 
 The field above the map searches room titles, section names, task texts, path names and your notes. Letter case and Polish characters do not matter, so “hasl” finds “hasła” and “hasło” (the Polish word for “password”). More words make the results narrower.
 
-The buttons next to it filter the list: all rooms, not finished, finished, or rooms with notes. They also work without a search word, for example as a list of everything you still have to do. The map is hidden while you search. Rooms from a locked path are grey and say why they are locked.
+The buttons next to it filter the list: all rooms, not finished, finished, or rooms with notes. They also work without a search word, for example as a list of everything you still have to do. While you search or filter, the map keeps its shape, but its cards are single rooms. Rooms from a locked path are grey and have a padlock.
 
 **How it works.** `searchResults()` and `refreshSearch()` in `app.js`. The text is changed to lower case without diacritics (`normalize('NFKD')`). The results refresh only their own container, so the search field does not lose the cursor while you type.
 
@@ -70,7 +70,7 @@ The buttons next to it filter the list: all rooms, not finished, finished, or ro
 
 ![The Junior Pentester path with modules and rooms](img/path.png)
 
-You get here when you click a row on the map. At the top you see the description, the job, the number of finished rooms and the XP earned in this path. Below are the modules with their rooms in order, and at the end a list of skills the path teaches. Every room shows its estimated time, and a room you have started also shows the number of finished tasks. Finished rooms have a blue mark. The next room is highlighted and has the “You are here” tag. Rooms on the SOC server have a SOC tag. Coming-soon rooms are grey.
+You get here when you click a card or the name of a branch on the map. At the top you see the description, the job, the number of finished rooms and the XP earned in this path. Below are the modules with their rooms in order, and at the end a list of skills the path teaches. Every room shows its estimated time, and a room you have started also shows the number of finished tasks. Finished rooms have a blue mark. The next room is highlighted and has the “You are here” tag. Rooms on the SOC server have a SOC tag. Coming-soon rooms are grey.
 
 **How it works.** `showPath()` in `app.js`. The content of the paths comes from the main process (`store.content()`) without the answers. The hint for a task reaches the window only after it is revealed, so you cannot find it in the developer tools.
 
@@ -112,7 +112,7 @@ If something goes wrong, the panel shows the exact error and two buttons: “Rep
 
 You type the answer in the field under the question. Letter case and spaces at the ends do not matter. A wrong answer shakes the card and shows “Not yet. Try again.”. A correct one adds XP with a short animation and closes the task.
 
-Every task has a hint. Hints point you in the right direction, but they do not contain ready commands. Revealing a hint cuts the reward for that task in half. Tasks at level 1, 2 and 3 give 10, 20 and 30 XP.
+Every task has a hint. Hints point you in the right direction, but they do not contain ready commands. Some tasks have one hint, which cuts the reward for that task in half. Others have three steps: the first is free, the second leaves 75% of the XP and the third 50%. The button says what the next hint costs. After you solve such a task, a short note explains why it matters. Tasks at level 1, 2 and 3 give 10, 20 and 30 XP.
 
 **How it works.** The channel `user:answer` compares the answer in the main process with the list of accepted answers from `content.js`. The window never knows the correct answer. The text you typed and the error messages stay when the room is drawn again, for example when the state of the lab changes in the background.
 

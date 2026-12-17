@@ -144,14 +144,42 @@ function nextRoom() {
   return open.filter((p) => p.tier === profile.tier).flatMap((p) => p.rooms).find(unfinished) || open.flatMap((p) => p.rooms).find(unfinished);
 }
 
-// A row of the roadmap: a path with its progress, lock and the “you are here” tag.
-function pathRow(p, here) {
-  const x = t(), lock = locked(p), fin = p.rooms.filter(roomDone).length;
-  return `<button class="line pathline ${lock ? 'off' : ''} ${here ? 'on' : ''}" data-path="${p.id}">
-    <span class="iconwrap ${here ? 'fill' : ''}">${icon(lock ? 'lock' : pathIcon(p), 20)}</span>
-    <span class="ltext"><span class="t">${esc(p.title)}${here ? `<span class="tag">${x.youAreHere}</span>` : ''}</span>
-      <span class="d">${esc(p.desc)}</span>${lock ? `<span class="d">${esc(x.lockShort(lock.title))} ${x.lockOrTest}.</span>` : ''}</span>
-    <span class="side">${fin} / ${x.rooms(p.rooms.length)}${bar(fin, p.rooms.length)}</span></button>`;
+// The roadmap is a tree: the Fundamentals are the trunk and the career paths are the branches. Its nodes are
+// modules, or single rooms when the user searches or filters. A module gets its icon from its first room.
+const MODULE_ICON = { linux: 'terminal', siec: 'network', http: 'globe', krypto: 'key', nmap: 'magnifier', msf: 'puzzle', john: 'lock', sudo: 'stairs', raport: 'note',
+  'logi-linux': 'note', 'wykryj-skan': 'alert', ruch: 'network', incydent: 'shield', ssrf: 'globe', 'os-czasu': 'clock' };
+function ring(n, all) {
+  const p = pct(n, all);
+  return `<span class="ring"><svg viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="16"/>${p ? `<circle class="on" cx="18" cy="18" r="16" pathLength="100" stroke-dasharray="${p} 100"/>` : ''}</svg>${p === 100 ? icon('checkmark', 14) : `<span>${p}%</span>`}</span>`;
+}
+function node({ attr, ico, title, meta, n, all, here, off, soon }) {
+  const x = t(), inner = `<span class="nicon">${icon(ico, 22)}</span><span class="ntext"><span class="t">${esc(title)}</span><span class="d">${meta}</span></span>${soon ? '' : ring(n, all)}`;
+  return `<li class="${here ? 'here' : ''}">${here ? `<span class="heretab">${x.youAreHere}</span>` : ''}${soon ? `<div class="node off">${inner}</div>` : `<button class="node ${off ? 'off' : ''}" ${attr}>${inner}</button>`}</li>`;
+}
+function moduleNodes(p, next, here) {
+  const x = t(), lock = locked(p);
+  return p.modules.map((m, i) => {
+    const real = m.rooms.filter((r) => !r.soon), soon = m.rooms.length - real.length;
+    return node({ attr: `data-path="${p.id}" data-module="${i}"`, ico: lock ? 'lock' : MODULE_ICON[m.rooms[0].id] || pathIcon(p), title: m.title, soon: !real.length, off: lock,
+      meta: !real.length ? x.soonTag : `${x.rooms(real.length)}${soon ? ` · ${x.soonCount(soon)}` : ''}`,
+      n: done(real.flatMap((r) => r.tasks)), all: real.flatMap((r) => r.tasks).length, here: here === p && real.some((r) => r.id === next.id) });
+  });
+}
+function roomNodes(p, list) {
+  const x = t(), lock = locked(p);
+  return list.filter((r) => pathOf(r.id) === p).map((r) => node({ attr: `data-room="${r.id}" ${lock ? 'disabled' : ''}`, off: lock, title: r.title, n: done(r.tasks), all: r.tasks.length,
+    ico: lock ? 'lock' : MODULE_ICON[p.modules.find((m) => m.rooms.some((y) => y.id === r.id)).rooms[0].id] || pathIcon(p), meta: `${done(r.tasks)}/${r.tasks.length} ${x.tasksWord} · ${r.minutes} min` }));
+}
+function tree(nodesOf, full) {
+  const x = t(), stage = (title, desc, extra = '') => `<div class="stage"><h3>${esc(title)}</h3><p>${esc(desc)}</p>${extra}</div>`;
+  const list = (items) => `<ul class="nodes">${items.join('')}</ul>`;
+  const parts = paths.map((p) => ({ p, items: nodesOf(p) })).filter((y) => y.items.length);
+  const trunk = parts.filter((y) => !y.p.requires), branches = parts.filter((y) => y.p.requires);
+  const lock = branches.map((y) => locked(y.p)).find(Boolean);
+  const pick = full ? `<span class="treearrow"></span>${stage(x.pickTitle, lock ? x.lockedBy(Math.round(unlockShare * 100), lock.title) : x.pickDesc, lock ? `<button class="btn mid" id="treetest">${x.testStart}</button>` : '')}` : '';
+  return `<div class="tree"><div class="trunk">${trunk.map((y) => stage(y.p.title, y.p.desc) + list(y.items)).join('')}${branches.length ? pick : ''}</div>
+    ${branches.length ? `${trunk.length || full ? '<span class="stem"></span>' : ''}<div class="branches ${trunk.length || full ? '' : 'free'}" style="--n:${branches.length}">${branches.map((y) => `<section class="branch">
+      <button class="bhead" data-path="${y.p.id}"><span class="t">${esc(y.p.title)}</span><span class="d">${x.career}: ${esc(x.careers[y.p.career])}</span></button>${list(y.items)}</section>`).join('')}</div>` : ''}</div>`;
 }
 
 // A strip with four numbers: rank, XP, streak, finished rooms.
@@ -177,24 +205,18 @@ function searchResults() {
     if (filter.mode === 'notes' && !profile.notes?.[r.id]) return false;
     return !q || q.split(/\s+/).every((w) => roomText(r).includes(w));
   });
-  if (!list.length) return `<p class="mut">${x.searchNone}</p>`;
-  return `<div class="rows">${list.map((r) => {
-    const p = pathOf(r.id), lock = locked(p), n = done(r.tasks);
-    return `<button class="line" data-room="${r.id}" ${lock ? 'disabled' : ''}>
-      ${roomDone(r) ? mark('', 'ok') : `<span class="mark">${icon(lock ? 'lock' : pathIcon(p), 16)}</span>`}
-      <span class="ltext"><span class="t">${esc(r.title)}${r.machine === 'soc' ? '<span class="tag quiet">SOC</span>' : ''}</span>
-        <span class="d">${esc(p.title)} · ${x.roomMeta(r.minutes, n, r.tasks.length)}${lock ? ` · ${esc(x.lockShort(lock.title))}` : ''}</span></span>
-      <span class="side">${bar(n, r.tasks.length)}</span></button>`;
-  }).join('')}</div>`;
+  return list.length ? tree((p) => roomNodes(p, list), false) : `<p class="mut">${x.searchNone}</p>`;
 }
 
 // Results are refreshed without drawing the page again, so that the search field does not lose the cursor.
 function refreshSearch() {
-  const active = filter.q.trim() || filter.mode !== 'all';
-  $('#results').innerHTML = active ? searchResults() : '';
-  $('#results').hidden = !active;
-  $('#roadmapblock').hidden = !!active;
-  $$('#results [data-room]').forEach((b) => { b.onclick = () => openRoom(b.dataset.room); });
+  const active = filter.q.trim() || filter.mode !== 'all', next = nextRoom();
+  const open = next && paths.filter((p) => !locked(p) && p.rooms.some((r) => r.id === next.id));
+  const here = next && (open.find((p) => p.tier === profile.tier) || open[0]);
+  $('#roadmap').innerHTML = active ? searchResults() : tree((p) => moduleNodes(p, next, here), true);
+  $$('#roadmap [data-room]').forEach((b) => { b.onclick = () => openRoom(b.dataset.room); });
+  $$('#roadmap [data-path]').forEach((b) => { b.onclick = () => showPath(b.dataset.path, b.dataset.module); });
+  if ($('#treetest')) $('#treetest').onclick = () => showPlacement(paths.find((p) => locked(p)).id);
   $$('[data-mode]').forEach((b) => b.classList.toggle('on', b.dataset.mode === filter.mode));
   paint();
 }
@@ -202,7 +224,6 @@ function refreshSearch() {
 function showLearn() {
   currentPath = null;
   const x = t(), next = nextRoom();
-  const here = next && (paths.filter((p) => !locked(p) && p.rooms.some((r) => r.id === next.id)).find((p) => p.tier === profile.tier) || paths.find((p) => !locked(p) && p.rooms.some((r) => r.id === next.id)));
   page('learn', `${head(x.nav.learn, x.learnSub)}
     ${next ? (() => {
       const np = pathOf(next.id), d = done(next.tasks);
@@ -213,16 +234,14 @@ function showLearn() {
     ${quickStats()}
     <div class="searchrow"><div class="search">${icon('magnifier', 16)}<input class="fi" id="search" type="search" placeholder="${x.searchPh}" value="${esc(filter.q)}" autocomplete="off" spellcheck="false"></div>
       <div class="pills">${['all', 'todo', 'done', 'notes'].map((m) => `<button type="button" class="pill" data-mode="${m}">${x.modes[m]}</button>`).join('')}</div></div>
-    <div id="results" hidden></div>
-    <section class="group" id="roadmapblock"><h2>${x.roadmap}</h2>${note()}
-      <div class="rows">${paths.map((p) => pathRow(p, here === p)).join('')}</div></section>
+    <section class="group"><h2>${x.roadmap}</h2>${note()}<div id="roadmap"></div></section>
     <p class="mut small">${x.keysHint}</p>`);
   $('#search').oninput = (e) => { filter.q = e.target.value; refreshSearch(); };
   $$('[data-mode]').forEach((b) => { b.onclick = () => { filter.mode = b.dataset.mode; refreshSearch(); }; });
   refreshSearch();
 }
 
-function showPath(id) {
+function showPath(id, module) {
   const x = t(), p = paths.find((y) => y.id === id), lock = locked(p);
   currentPath = p;
   const tasks = p.rooms.flatMap((r) => r.tasks), n = done(tasks);
@@ -235,9 +254,9 @@ function showPath(id) {
     <div class="card pathsum"><div><span class="caps">${x.progressWord}</span><b>${fin} / ${x.rooms(p.rooms.length)}</b></div>${bar(n, tasks.length)}
       <div class="right"><span class="caps">${x.pathXp}</span><b class="xptext">${xp}</b></div></div>
     ${lock ? `<div class="card lockbox"><span class="iconwrap">${icon('lock', 20)}</span><p>${esc(x.lockedBy(Math.round(unlockShare * 100), lock.title))} ${esc(x.testOffer)}</p><button class="btn" id="placement">${x.testStart}</button></div>` : ''}
-    ${p.modules.map((m) => {
+    ${p.modules.map((m, i) => {
       const mt = m.rooms.filter((r) => !r.soon).flatMap((r) => r.tasks);
-      return `<section class="group"><div class="grouphead up"><span>${esc(m.title)}</span><span class="sp"></span>${mt.length ? `<span>${done(mt)}/${mt.length}</span>` : ''}</div>
+      return `<section class="group" id="module${i}"><div class="grouphead up"><span>${esc(m.title)}</span><span class="sp"></span>${mt.length ? `<span>${done(mt)}/${mt.length}</span>` : ''}</div>
       <div class="rows">${m.rooms.map((r) => {
         num++;
         if (r.soon) return `<div class="line roomline off">${mark(num)}<span class="ltext"><span class="t">${esc(r.title)}</span></span><span class="mins">${x.soonTag}</span></div>`;
@@ -250,6 +269,7 @@ function showPath(id) {
       }).join('')}</div></section>`;
     }).join('')}
     <div class="card"><h3>${x.skillsTitle}</h3><ul class="skills">${p.skills.map((k) => `<li>${esc(k)}</li>`).join('')}</ul></div>`);
+  if (Number(module) > 0) $(`#module${module}`).scrollIntoView();
   $('#back').onclick = showLearn;
   if ($('#placement')) $('#placement').onclick = () => showPlacement(p.id);
 }
