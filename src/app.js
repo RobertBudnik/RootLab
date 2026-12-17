@@ -451,7 +451,7 @@ function openRoom(id) {
   $('#roompane').innerHTML = '';
   shell(); roomPane();
   $('#roomtasks').scrollTop = 0;
-  LabPane.show(true);
+  LabPane.show(true, id);
 }
 
 // Streak: the current week day by day.

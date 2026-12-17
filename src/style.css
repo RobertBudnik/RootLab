@@ -249,6 +249,7 @@ button.node:not(:disabled):hover{border-color:var(--accent)}.node:disabled{opaci
 #labpane header{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-height:30px;font-size:12.5px;color:var(--ink-secondary)}.termtitle{font-size:15px;color:var(--ink)}
 #labclock{display:flex;gap:5px;align-items:center;margin-left:6px;font-variant-numeric:tabular-nums}#labtools{display:flex;gap:8px;flex-wrap:wrap}
 #labip code{background:none;padding:0;font-weight:400}
+#sitebar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:13px;background:var(--accent-tint);border-radius:var(--r-control);padding:10px 14px}#sitebar[hidden]{display:none}#sitebar button:disabled{opacity:.5}
 #labpane .card{padding:16px 20px}#laberr{display:flex;flex-direction:column;gap:8px}#laberr pre{margin:0;max-height:110px;overflow:auto;font-size:12px}#labproblem{color:var(--danger)}
 .steps{margin:0;padding-left:20px;line-height:1.9}.check{display:flex;gap:8px;align-items:center;margin-top:6px}.check.bad{color:var(--danger)}
 .labterm{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--term-bg);color:var(--term-ink);border-radius:var(--r-card);padding:20px 24px;overflow:hidden}
