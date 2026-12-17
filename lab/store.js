@@ -8,6 +8,10 @@ const { MAP, UNLOCK_SHARE } = require('./map');
 const badges = require('./badges');
 
 const TASK_XP = { 1: 10, 2: 20, 3: 30 };
+// XP left after revealing hints. With three hints the first is free, the second takes a quarter, the third a half.
+// A single hint takes a half. u.hints[id] is the number of revealed hints (true in accounts from before 1.17).
+const shown = (u, task) => Math.min(Number(u?.hints?.[task.id] || 0), task.hints.length);
+const xpAfter = (task, level, n) => Math.round(TASK_XP[level] * (task.hints.length === 1 ? [1, 0.5] : [1, 1, 0.75, 0.5])[n]);
 const RANKS = [0, 100, 300, 600, 1000, 1400]; // XP thresholds; the names of the ranks are in the translations
 const rankOf = (xp) => RANKS.filter((min) => min <= xp).length - 1;
 const TASKS = new Map(PATHS.flatMap((p) => p.rooms.flatMap((r) => r.tasks.map((t) => [t.id, { ...t, room: r }]))));
@@ -54,7 +58,7 @@ function stats(u, now = new Date()) {
   const solved = Object.entries(u.solved).filter(([id]) => TASKS.has(id));
   const xpByDay = {};
   for (const [, s] of solved) xpByDay[day(new Date(s.at))] = (xpByDay[day(new Date(s.at))] || 0) + s.xp;
-  const full = solved.filter(([id, s]) => s.xp === TASK_XP[TASKS.get(id).room.level]).length;
+  const full = solved.filter(([id, s]) => s.xp === TASK_XP[TASKS.get(id).room.level] && !u.hints?.[id]).length;
   return {
     time: { today: time[day(now)] || 0, week: sum(lastDays(7)), total: sum(Object.keys(time)) },
     chart: lastDays(30).map((d) => ({ day: d, xp: xpByDay[d] || 0 })),
@@ -126,7 +130,8 @@ class Store {
     for (const [id, s] of Object.entries(data.solved)) {
       const task = TASKS.get(id), full = task && TASK_XP[task.room.level];
       if (!full || u.solved[id] || !Number.isFinite(s?.at)) continue;
-      u.solved[id] = { xp: s.xp === full / 2 ? full / 2 : full, at: Math.min(s.at, Date.now()) };
+      const allowed = task.hints.map((_, i) => xpAfter(task, task.room.level, i + 1));
+      u.solved[id] = { xp: allowed.includes(s.xp) ? s.xp : full, at: Math.min(s.at, Date.now()) };
     }
     // Notes from the backup are used only where the account has none yet.
     u.notes ||= {};
@@ -188,13 +193,20 @@ class Store {
     };
   }
 
-  // Content for the window: without answers; a hint only after it is revealed.
+  // Content for the window: without answers; a hint only after it is revealed, the explanation only after the task is solved.
   // Paths from the roadmap; rooms from content.js, coming-soon entries as { soon: true }.
   content(lang = 'pl') {
-    const hints = this.user?.hints || {};
-    const open = (r) => (t) => ({ id: t.id, question: t.question, xp: TASK_XP[r.level], hint: hints[t.id] ? t.hint : null });
+    const u = this.user;
+    // xp is what the task gives now; nextXp is what it will give after one more hint (null when there are no more).
+    // Picks a language from a string or a { pl, en } object; falls back to Polish.
+    const txt = (v) => (v && typeof v === 'object' && !Array.isArray(v) && ('pl' in v || 'en' in v) ? (v[lang] || v.pl) : v);
+    const open = (r) => (t) => {
+      const n = shown(u, t);
+      return { id: t.id, story: txt(t.story), question: txt(t.question), xp: xpAfter(t, r.level, n), hints: t.hints.slice(0, n).map(txt), hintCount: t.hints.length,
+        nextXp: n < t.hints.length ? xpAfter(t, r.level, n + 1) : null, why: u?.solved[t.id] ? txt(t.why) : '' };
+    };
     const ROOMS = new Map(PATHS.flatMap((p) => p.rooms).map((r) => [r.id, r]));
-    const room = (r) => ({ ...r, tasks: r.tasks.map(open(r)), sections: r.sections.map((s) => ({ ...s, tasks: s.tasks.map(open(r)) })) });
+    const room = (r) => ({ ...r, title: txt(r.title), tasks: r.tasks.map(open(r)), sections: r.sections.map((s) => ({ ...s, title: txt(s.title), text: txt(s.text), tasks: s.tasks.map(open(r)) })) });
     const tr = (o) => o[lang] || o.pl;
     return MAP.map((p) => {
       const modules = p.modules.map(([title, items]) => ({
@@ -207,8 +219,8 @@ class Store {
   }
 
   hint(id) {
-    if (!this.user || !TASKS.has(id)) return;
-    this.user.hints[id] = true;
+    if (!this.user || !TASKS.has(id) || this.user.solved[id]) return;
+    this.user.hints[id] = Math.min(shown(this.user, TASKS.get(id)) + 1, TASKS.get(id).hints.length);
     this.save();
   }
 
@@ -219,8 +231,7 @@ class Store {
     const given = String(text).trim().toLowerCase();
     if (!task.answers.some((a) => a.trim().toLowerCase() === given)) return { ok: false };
     if (u.solved[id]) return { ok: true, xp: 0 };
-    const full = TASK_XP[task.room.level];
-    const xp = u.hints[id] ? full / 2 : full;
+    const xp = xpAfter(task, task.room.level, shown(u, task));
     u.solved[id] = { xp, at: Date.now() };
     this.activity();
     return { ok: true, xp };

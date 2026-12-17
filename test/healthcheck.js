@@ -1,0 +1,263 @@
+'use strict';
+// System testów poprawności RootLab. Każdy "endpoint" to nazwany test jednej części aplikacji.
+// Uruchom: node test/healthcheck.js [prefiks]   (prefiks zawęża do wybranych testów)
+// Nie wymaga labu ani Electrona. Kod i komendy po angielsku, opisy po polsku.
+const assert = require('assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const Module = require('module');
+
+const only = process.argv[2] || '';
+const checks = [];
+const endpoint = (name, fn) => checks.push({ name, fn });
+const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'rootlab-hc-'));
+
+// Atrapa Electrona, żeby dało się wczytać updater bez okna.
+const realResolve = Module._resolveFilename;
+Module._resolveFilename = function (req, ...a) { return req === 'electron' ? 'electron-stub' : realResolve.call(this, req, ...a); };
+require.cache['electron-stub'] = { id: 'electron-stub', exports: { app: { getVersion: () => '1.16.0', getPath: () => os.tmpdir(), getAppPath: () => process.cwd(), on: () => {}, relaunch: () => {}, exit: () => {}, quit: () => {} } }, loaded: true };
+
+const { PATHS } = require('../lab/content');
+const { MAP, UNLOCK_SHARE } = require('../lab/map');
+const { Store, TASKS } = require('../lab/store');
+const { Settings } = require('../lab/settings');
+const placement = require('../lab/placement');
+const badges = require('../lab/badges');
+const { Lab } = require('../lab/orchestrator');
+const { newer } = require('../lab/updater');
+
+global.window = {};
+(0, eval)(fs.readFileSync(path.join(__dirname, '..', 'src', 'i18n.js'), 'utf8'));
+const I18N = global.window.I18N;
+
+const rooms = PATHS.flatMap((p) => p.rooms);
+const tasks = rooms.flatMap((r) => r.tasks);
+const V = (x, l) => (x && typeof x === 'object' && !Array.isArray(x) && ('pl' in x || 'en' in x) ? (x[l] || x.pl) : x);
+const LANGS = ['pl', 'en'];
+const fold = (s) => String(s).toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '');
+const flat = (o, p = '') => Object.entries(o).flatMap(([k, v]) => (v && typeof v === 'object' && !Array.isArray(v) ? flat(v, p + k + '.') : [[p + k, v]]));
+
+// ---- i18n ----
+endpoint('i18n.klucze-zgodne', () => {
+  const pl = flat(I18N.pl).map(([k]) => k).sort();
+  const en = flat(I18N.en).map(([k]) => k).sort();
+  assert.deepStrictEqual(pl, en, 'inne klucze w pl i en');
+});
+endpoint('i18n.angielski-bez-polskiego', () => {
+  for (const [k, v] of flat(I18N.en)) {
+    const s = Array.isArray(v) ? v.flat(9).join(' ') : typeof v === 'function' ? '' : String(v);
+    assert(!/[ąćęłńóśźżĄĆĘŁŃÓŚŹŻ]/.test(s), `en.${k} ma polskie znaki: ${s}`);
+  }
+});
+endpoint('i18n.niepuste', () => {
+  for (const lang of ['pl', 'en']) for (const [k, v] of flat(I18N[lang])) {
+    const vals = Array.isArray(v) ? v.flat(9) : [typeof v === 'function' ? v('a', 1, 2, 3) : v];
+    for (const x of vals) assert(typeof x === 'string' && x.trim(), `${lang}.${k} puste`);
+  }
+});
+
+// ---- treść pokoi ----
+endpoint('tresc.id-unikalne', () => {
+  const seen = new Set();
+  for (const t of tasks) { assert(!seen.has(t.id), `powtórzony id zadania: ${t.id}`); seen.add(t.id); }
+});
+endpoint('tresc.odpowiedzi', () => {
+  for (const t of tasks) {
+    assert(Array.isArray(t.answers) && t.answers.length, `${t.id}: brak odpowiedzi`);
+    for (const a of t.answers) assert(typeof a === 'string' && a.trim(), `${t.id}: pusta odpowiedź`);
+  }
+});
+endpoint('tresc.podpowiedzi', () => {
+  for (const t of tasks) {
+    assert([1, 3].includes(t.hints.length), `${t.id}: ${t.hints.length} podpowiedzi (ma być 1 albo 3)`);
+    for (const h of t.hints) for (const l of LANGS) assert(V(h, l) && V(h, l).trim().length > 3, `${t.id}: pusta podpowiedź (${l})`);
+    if (t.hints.length === 3) { assert(t.story && V(t.story, 'pl').trim(), `${t.id}: brak historii`); assert(t.why && V(t.why, 'pl').trim(), `${t.id}: brak "dlaczego"`); }
+  }
+});
+endpoint('tresc.bez-wycieku-odpowiedzi', () => {
+  const skip = new Set(['tak', 'nie', 'no', 'yes']);
+  for (const t of tasks) for (const l of LANGS) {
+    const where = t.hints.map((h) => fold(V(h, l))).join(' ');
+    for (const a of t.answers) {
+      const n = fold(a);
+      if (n.length < 3 || skip.has(n) || /^\d+$/.test(n)) continue;
+      assert(!where.includes(n), `${t.id} (${l}): podpowiedź zdradza odpowiedź "${a}"`);
+    }
+  }
+});
+endpoint('tresc.poziom-i-xp', () => {
+  for (const r of rooms) assert([1, 2, 3].includes(r.level), `${r.id}: zły poziom ${r.level}`);
+});
+endpoint('tresc.bez-osieroconych-zmiennych', () => {
+  const ok = new Set(['IP', 'SOC']);
+  for (const r of rooms) for (const s of r.sections) {
+    const txt = LANGS.map((l) => V(s.text, l) + ' ' + s.tasks.map((t) => LANGS.map((ll) => (V(t.story, ll) || '') + V(t.question, ll) + t.hints.map((h) => V(h, ll)).join(' ')).join(' ')).join(' ')).join(' ');
+    for (const m of txt.matchAll(/\{([A-Z]+)\}/g))
+      assert(ok.has(m[1]), `${r.id}: nieznana zmienna {${m[1]}}`);
+  }
+});
+
+// ---- dwujęzyczność ----
+endpoint('tresc.dwujezyczna-pelna', () => {
+  const bi = (x) => x && typeof x === 'object' && !Array.isArray(x) && 'pl' in x && 'en' in x && String(x.en).trim();
+  const miss = [];
+  for (const r of rooms) {
+    if (!bi(r.title)) miss.push(`${r.id}: tytuł`);
+    for (const [si, s] of r.sections.entries()) {
+      if (!bi(s.title)) miss.push(`${r.id}/s${si}: tytuł sekcji`);
+      if (!bi(s.text)) miss.push(`${r.id}/s${si}: teoria`);
+      for (const t of s.tasks) {
+        if (!bi(t.question)) miss.push(`${t.id}: pytanie`);
+        if (t.story && typeof t.story === 'object' && !bi(t.story)) miss.push(`${t.id}: historia`);
+        if (t.why && typeof t.why === 'object' && !bi(t.why)) miss.push(`${t.id}: dlaczego`);
+        for (const [hi, h] of t.hints.entries()) if (!bi(h)) miss.push(`${t.id}: podpowiedź ${hi + 1}`);
+      }
+    }
+  }
+  assert(miss.length === 0, `bez angielskiego: ${miss.length} (${miss.slice(0, 5).join('; ')})`);
+});
+
+// ---- mapa drogi ----
+endpoint('mapa.pokoje-istnieja', () => {
+  const have = new Set(rooms.map((r) => r.id));
+  for (const p of MAP) for (const [, items] of p.modules) for (const it of items) {
+    const id = typeof it === 'string' ? it : it.id;
+    if (typeof it === 'string') assert(have.has(id), `mapa wskazuje nieistniejący pokój: ${id}`);
+  }
+});
+endpoint('mapa.pokoje-uzyte', () => {
+  const inMap = new Set(MAP.flatMap((p) => p.modules.flatMap(([, i]) => i.filter((x) => typeof x === 'string'))));
+  for (const r of rooms) assert(inMap.has(r.id), `pokój nie jest w mapie: ${r.id}`);
+});
+endpoint('mapa.zaleznosci', () => {
+  const ids = new Set(MAP.map((p) => p.id));
+  for (const p of MAP) {
+    assert(['zero', 'basic', 'adv'].includes(p.tier), `${p.id}: zły tier ${p.tier}`);
+    if (p.requires) assert(ids.has(p.requires), `${p.id}: requires wskazuje nieistniejącą ścieżkę ${p.requires}`);
+  }
+  assert(UNLOCK_SHARE > 0 && UNLOCK_SHARE <= 1, 'zły UNLOCK_SHARE');
+});
+
+// ---- odznaki ----
+endpoint('odznaki.definicje', () => {
+  for (const b of badges.list('pl')) assert(b.id && b.name && b.desc, `odznaka bez nazwy: ${b.id}`);
+  for (const b of badges.list('en')) assert(b.name && b.desc, `odznaka bez tłumaczenia: ${b.id}`);
+});
+
+// ---- test z Podstaw ----
+endpoint('test-poziomujacy.ocena', () => {
+  const n = placement.questions('pl').length;
+  const good = {}, bad = {};
+  const src = require('../lab/placement');
+  // odtwarzamy poprawne odpowiedzi z pierwszej opcji każdego pytania
+  const correct = {};
+  const raw = fs.readFileSync(path.join(__dirname, '..', 'lab', 'placement.js'), 'utf8');
+  const QUESTIONS = new Function(raw.match(/const QUESTIONS = \[[\s\S]*?\n\];/)[0] + ';return QUESTIONS')();
+  QUESTIONS.forEach((q, i) => { correct[i] = q.pl[1]; bad[i] = q.pl[2]; });
+  const g1 = src.grade(correct, 'pl');
+  assert(g1.passed && g1.score === g1.total, 'wszystkie dobre: powinno zdać');
+  const g0 = src.grade(bad, 'pl');
+  assert(!g0.passed, 'wszystkie złe: nie powinno zdać');
+  assert(src.PASS <= g1.total && src.PASS > g1.total / 2, 'zły próg zdania');
+});
+endpoint('test-poziomujacy.nie-zdradza', () => {
+  const raw = fs.readFileSync(path.join(__dirname, '..', 'lab', 'placement.js'), 'utf8');
+  const QUESTIONS = new Function(raw.match(/const QUESTIONS = \[[\s\S]*?\n\];/)[0] + ';return QUESTIONS')();
+  const qs = placement.questions('pl');
+  qs.forEach((q, i) => {
+    assert(!('correct' in q) && !('answer' in q), 'pytanie nie może zawierać poprawnej odpowiedzi');
+    assert.deepStrictEqual([...q.options].sort(), QUESTIONS[i].pl.slice(1).sort(), `inne opcje w pytaniu ${i}`);
+  });
+});
+
+// ---- konta i postępy ----
+function withStore(fn) { const dir = tmp(); try { return fn(new Store(dir), dir); } finally { fs.rmSync(dir, { recursive: true, force: true }); } }
+endpoint('konta.rejestracja-i-haslo', () => withStore((s) => {
+  s.register('ola', 'haslo123', 'zero');
+  assert(s.user, 'po rejestracji brak zalogowanego konta');
+  const raw = fs.readFileSync(s.file, 'utf8');
+  assert(!raw.includes('haslo123'), 'hasło zapisane jawnym tekstem');
+  s.logout();
+  assert.throws(() => s.login('ola', 'zle'), 'złe hasło powinno odrzucić');
+  assert.throws(() => s.register('OLA', 'haslo123', 'zero'), 'zajęty nick (inna wielkość liter) powinien odrzucić');
+  s.login('ola', 'haslo123');
+  assert(s.user, 'poprawne logowanie powinno zadziałać');
+}));
+endpoint('konta.odpowiedz-i-xp', () => withStore((s) => {
+  s.register('ola', 'haslo123', 'zero');
+  const t = tasks.find((x) => TASKS.get(x.id).room.level === 1) || tasks[0];
+  assert.strictEqual(s.answer(t.id, 'zupełnie-zła-odpowiedź').ok, false, 'zła odpowiedź: ok=false');
+  const r = s.answer(t.id, t.answers[0]);
+  assert(r.ok && r.xp > 0, 'dobra odpowiedź powinna dać XP');
+  assert.strictEqual(s.answer(t.id, t.answers[0]).xp, 0, 'drugie rozwiązanie: 0 XP');
+}));
+endpoint('konta.podpowiedzi-obnizaja-xp', () => withStore((s) => {
+  s.register('ola', 'haslo123', 'zero');
+  const q = tasks.find((x) => x.hints.length === 3);
+  const full = { 1: 10, 2: 20, 3: 30 }[TASKS.get(q.id).room.level];
+  s.hint(q.id); s.hint(q.id);
+  const r = s.answer(q.id, q.answers[0]);
+  assert.strictEqual(r.xp, Math.round(full * 0.75), `po 2 z 3 podpowiedzi ma być 75% (${Math.round(full * 0.75)}), jest ${r.xp}`);
+  const q1 = tasks.find((x) => x.hints.length === 1 && !s.user.solved[x.id]);
+  s.hint(q1.id);
+  assert.strictEqual(s.answer(q1.id, q1.answers[0]).xp, { 1: 10, 2: 20, 3: 30 }[TASKS.get(q1.id).room.level] / 2, 'jedna podpowiedź: połowa XP');
+}));
+endpoint('konta.kopia-postepow', () => withStore((s) => {
+  s.register('ola', 'haslo123', 'zero');
+  const q = tasks.find((x) => x.hints.length === 3);
+  s.hint(q.id); s.hint(q.id); s.hint(q.id);
+  const xp = s.answer(q.id, q.answers[0]).xp;
+  const dump = s.exportData();
+  assert(dump && dump.solved[q.id], 'eksport bez rozwiązanego zadania');
+  s.logout(); s.register('druga', 'haslo123', 'zero');
+  s.importData(JSON.parse(JSON.stringify(dump)));
+  assert.strictEqual(s.user.solved[q.id].xp, xp, 'import nie zachował obniżonego XP');
+  assert.throws(() => s.importData({ format: 'nope' }), 'zły plik kopii powinien odrzucić');
+}));
+
+// ---- ustawienia ----
+endpoint('ustawienia.whitelist', () => {
+  const dir = tmp();
+  try {
+    const st = new Settings(dir, 'pl');
+    st.set({ theme: 'dark', termFont: 17 });
+    assert.strictEqual(st.data.theme, 'dark'); assert.strictEqual(st.data.termFont, 17);
+    st.set({ theme: 'różowy', textScale: 999, lang: 'de' });
+    assert.strictEqual(st.data.theme, 'dark', 'zła wartość nie powinna nadpisać'); assert.strictEqual(st.data.textScale, 100);
+    const re = new Settings(dir, 'pl');
+    assert.strictEqual(re.data.theme, 'dark', 'ustawienia nie przetrwały zapisu');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+// ---- aktualizacja ----
+endpoint('aktualizacja.porownanie-wersji', () => {
+  assert(newer('1.16.0', '1.15.0')); assert(newer('1.16.1', '1.16.0')); assert(newer('2.0.0', '1.99.0'));
+  assert(!newer('1.16.0', '1.16.0')); assert(!newer('1.15.0', '1.16.0')); assert(!newer('1.9.0', '1.10.0'));
+  assert(newer('1.10.0', '1.9.0'), '1.10.0 ma być nowsze niż 1.9.0');
+});
+
+// ---- laboratorium ----
+endpoint('lab.wlasnosc-instancji', () => {
+  const l = new Lab({ dataDir: tmp(), scenarioDir: path.join(__dirname, '..', 'lab', 'scenarios', 'poligon') });
+  assert(l.isOwned({ name: 'pa-lab-attacker', config: { param: { paOwner: 'pentest-academy' } } }), 'własna instancja nierozpoznana');
+  assert(!l.isOwned({ name: 'pa-lab-attacker', config: { param: {} } }), 'obca instancja o naszej nazwie uznana za własną');
+  assert(!l.isOwned({ name: 'moje-vm', config: { param: { paOwner: 'pentest-academy' } } }), 'obca nazwa uznana za własną');
+});
+endpoint('lab.odcisk-bazy', () => {
+  const l = new Lab({ dataDir: tmp(), scenarioDir: path.join(__dirname, '..', 'lab', 'scenarios', 'poligon') });
+  const a = l.fingerprint('target'); const b = l.fingerprint('target');
+  assert(a && a === b, 'odcisk bazy niestabilny');
+  assert(a !== l.fingerprint('soc'), 'różne bazy mają ten sam odcisk');
+});
+
+// ---- runner ----
+const run = checks.filter((c) => c.name.startsWith(only));
+let failed = 0;
+console.log(`RootLab: ${run.length} testów poprawności\n`);
+for (const c of run) {
+  try { c.fn(); console.log(`  OK   ${c.name}`); }
+  catch (e) { failed++; console.log(`  BŁĄD ${c.name}\n       ${e.message}`); }
+}
+console.log(`\n${run.length - failed}/${run.length} przeszło`);
+process.exit(failed ? 1 : 0);

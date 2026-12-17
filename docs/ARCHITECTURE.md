@@ -167,11 +167,13 @@ room('nmap', 'Nmap: skanowanie portów', 2, 20, [
 ]),
 ```
 
+- New tasks can also be objects: `{ id, story, question, answer, hints, why }`. The story comes before the question, `hints` has three steps (direction, tool, almost there), and `why` is shown after the task is solved. Text in backticks is shown as code.
 - The task identifier is `room.task` and must be unique within a room.
 - Answers are compared without looking at letter case or spaces at the ends.
-- Level 1, 2 or 3 gives 10, 20 or 30 XP per task. A revealed hint cuts the reward in half.
+- Level 1, 2 or 3 gives 10, 20 or 30 XP per task. A single hint cuts the reward in half. With three hints the first is free, the second leaves 75% of the XP and the third 50%.
 - You can use `{IP}` and `{SOC}` in the content: the window replaces them with the addresses of the running lab.
 - Wrap a room on the SOC server in the function `soc(...)`. The room then shows a button that starts the server.
+- The content is bilingual. Every text field (room and section titles, lessons, stories, questions, hints, `why`) may be either a plain string or a `{ pl, en }` object. `store.content(lang)` resolves each field to the chosen language and falls back to Polish when English is missing. Answers stay language-independent and include both-language variants for word answers, e.g. `['zgody', 'permission']`. The check `tresc.dwujezyczna-pelna` in `test/healthcheck.js` fails if any room is not fully translated.
 
 ### The roadmap
 
@@ -207,6 +209,14 @@ The Lima machines are in `~/.lima/pa-*`.
 The global leaderboard is optional. The address and the public key of the Supabase project are in [`lab/cloud-config.json`](../lab/cloud-config.json). This key is meant to be public: the rules in the database decide what it can do. Never put the `service_role` key or an `sb_secret_` key there. For tests you can use another project with the variables `ROOTLAB_SUPABASE_URL` and `ROOTLAB_SUPABASE_KEY`. Nothing is sent for accounts that have not joined. After joining, the app signs in anonymously and sends the account name, XP, number of tasks and streak. The rules in [`supabase/ranking.sql`](../supabase/ranking.sql) let each account change only its own row. The scores are sent by the app and are not checked on the server.
 
 ## Tests
+
+Two layers. [`test/healthcheck.js`](../test/healthcheck.js) is a fast, offline system of named correctness checks ("endpoints"): i18n (both languages have the same keys, English has no Polish), room content (unique ids, answers present, hint shape, no answer leaked in a hint), the roadmap (every room is on the map and exists), badges, the Fundamentals test grading, accounts (register/login, scrypt, XP, staged hints, progress backup), settings whitelist, the update version compare, and lab ownership and fingerprints. It needs neither the lab nor Electron and runs in a second:
+
+```bash
+npm test
+```
+
+Each check prints `OK` or `BŁĄD`, with a final count, and the command exits non-zero on any failure, so it fits a pre-push hook or CI.
 
 For every task [`test/verify-rooms.js`](../test/verify-rooms.js) has a command that solves it on a live lab from the attacker machine. The script runs all commands in one `limactl shell` session and checks that the result contains one of the accepted answers. A new task without a solution is also an error.
 

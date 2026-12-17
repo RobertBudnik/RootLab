@@ -130,4 +130,4 @@ function restart() {
 // The user cancelled closing: the update is installed at the next exit, without a restart.
 const cancelRestart = () => { relaunch = false; };
 
-module.exports = { check, download, restart, cancelRestart };
+module.exports = { check, download, restart, cancelRestart, newer };
