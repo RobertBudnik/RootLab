@@ -268,6 +268,29 @@ endpoint('lab.odcisk-bazy', () => {
   assert(a !== l.fingerprint('soc'), 'różne bazy mają ten sam odcisk');
 });
 
+// ---- IPC: okno <-> proces główny ----
+endpoint('ipc.akcje-uzytkownika', () => {
+  // Osobny katalog domowy, żeby test nie dotknął prawdziwych postępów.
+  const home = process.env.HOME;
+  process.env.HOME = tmp();
+  try {
+    const dir = path.join(process.env.HOME, 'Library', 'Application Support', 'pentest-academy-lab');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'postep.json'), JSON.stringify({ id: 'test', nick: 'test', data: {} }));
+    const calls = {};
+    const add = (name, fn) => { calls[name] = fn; };
+    Object.assign(require.cache['electron-stub'].exports, { ipcMain: { handle: add, on: add }, nativeTheme: {}, powerMonitor: { on: () => {} }, BrowserWindow: { getAllWindows: () => [] } });
+    require.cache['electron-stub'].exports.app.getLocale = () => 'pl';
+    require('../lab/ipc')();
+    const task = rooms[0].tasks[0];
+    calls['user:hint']({}, task.id);
+    calls['user:answer']({}, task.id, [task.answers].flat()[0]);
+    calls['user:onboarded']({});
+    assert.deepStrictEqual(calls['user:note']({}, rooms[0].id, 'x'), { ok: true });
+    calls['placement:submit']({}, {});
+  } finally { process.env.HOME = home; }
+});
+
 // ---- runner ----
 const run = checks.filter((c) => c.name.startsWith(only));
 let failed = 0;

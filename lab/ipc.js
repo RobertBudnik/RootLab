@@ -207,10 +207,10 @@ module.exports = function registerLab() {
     return account({ stage: 'login' });
   });
 
-  ipcMain.handle('user:hint', (_e, id) => { store.hint(id); saveSoon(); return account(); });
-  ipcMain.handle('user:answer', (_e, id, text) => { const r = store.answer(id, text); if (store.dirty) saveSoon(); return { ...r, ...account() }; });
+  ipcMain.handle('user:hint', (_e, id) => { store.hint(id); syncSoon(); return account(); });
+  ipcMain.handle('user:answer', (_e, id, text) => { const r = store.answer(id, text); if (store.dirty) syncSoon(); return { ...r, ...account() }; });
   ipcMain.handle('user:leaderboard', async () => ({ global: await globalView() }));
-  ipcMain.on('user:activity', () => { if (lab.phase === 'running') { store.activity(); saveSoon(); } });
+  ipcMain.on('user:activity', () => { if (lab.phase === 'running') { store.activity(); syncSoon(); } });
   ipcMain.handle('user:password', async (_e, oldPass, newPass) => {
     const weak = weakReason(newPass, { email: auth.user?.email, nick: store.user?.name });
     if (weak) return { error: weak };
@@ -227,17 +227,17 @@ module.exports = function registerLab() {
   ipcMain.handle('placement:get', () => placement.questions(settings.data.lang));
   ipcMain.handle('placement:submit', (_e, answers) => {
     const result = placement.grade(answers, settings.data.lang);
-    if (result.passed) { store.skip('podstawy'); saveSoon(); }
+    if (result.passed) { store.skip('podstawy'); syncSoon(); }
     return { ...result, ...account() };
   });
-  ipcMain.handle('user:onboarded', () => { store.onboarded(); saveSoon(); return account(); });
+  ipcMain.handle('user:onboarded', () => { store.onboarded(); syncSoon(); return account(); });
   // Do not return the whole account: the window saves while the user types and should not be drawn again.
-  ipcMain.handle('user:note', (_e, roomId, text) => { try { store.note(roomId, text); saveSoon(); return { ok: true }; } catch (e) { return { error: e.message }; } });
+  ipcMain.handle('user:note', (_e, roomId, text) => { try { store.note(roomId, text); syncSoon(); return { ok: true }; } catch (e) { return { error: e.message }; } });
   ipcMain.handle('user:import', async () => {
     const { canceled, filePaths } = await dialog.showOpenDialog({ filters: [{ name: 'JSON', extensions: ['json'] }], properties: ['openFile'] });
     if (canceled) return account();
     const r = attempt(() => store.importData(JSON.parse(fs.readFileSync(filePaths[0], 'utf8'))));
-    if (store.dirty) saveSoon();
+    if (store.dirty) syncSoon();
     return r;
   });
   ipcMain.handle('settings:set', (_e, patch) => { settings.set(patch); applySettings(); return account(); });
