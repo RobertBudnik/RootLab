@@ -53,6 +53,7 @@ changes that are not pushed yet, so do not assume that your local state is up to
 
 ## Checking
 
+- `npm test` must pass (offline checks in `test/healthcheck.js`). Add a check there when you add a rule worth guarding.
 - `node --check <file>` for every changed JS file.
 - Interface change: run `npm start` and look at the screen.
 - Room change: `node test/verify-rooms.js <prefix>` with the lab running.
