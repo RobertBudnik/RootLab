@@ -6,6 +6,10 @@ window.LabPane = (() => {
   const MAX_TABS = 4, DEFAULT_FONT = 13;
   let st = { phase: 'idle', log: [] }, pre, visible = false, listener = () => {};
   let tabs = [], active = null, nextId = 1, fontSize = DEFAULT_FONT;
+  // Only these rooms need a website, so only they get the buttons (target ports).
+  const ROOM_SITES = { http: [8000], enum: [8000], sesje: [8000], pliki: [8000], sqli: [8000], dvwa: [8000, 80], przegladarka: [8000], 'logi-centralne': [8000] };
+  const SITE_NAMES = { 8000: 'company', 80: 'dvwa' };
+  let room = null;
 
   let lastActivity = 0;
   const active30 = () => { if (Date.now() - lastActivity > 30000) { lastActivity = Date.now(); lab.activity(); } };
@@ -147,11 +151,7 @@ window.LabPane = (() => {
     $('#labkill').textContent = l.kill;
     $('#labstart').hidden = st.phase !== 'idle';
     $('#labtools').hidden = !running;
-    document.querySelectorAll('#labtools [data-port]').forEach((b) => {
-      const url = st.sites?.[b.dataset.port];
-      b.title = url ? new URL(url).host : '';
-      b.innerHTML = `${esc(l[b.dataset.name])}${icon('external', 14)}`;
-    });
+    renderSites(l, running);
     $('#labkill').hidden = !(running || (busy && !st.preparing && st.phase !== 'destroying'));
     $('#laberr').hidden = !st.error || busy;
     $('#labproblem').textContent = l.problem;
@@ -181,6 +181,16 @@ window.LabPane = (() => {
     listener(st);
   }
 
+  function renderSites(l, running) {
+    const ports = ROOM_SITES[room] || [];
+    $('#sitebar').hidden = !ports.length;
+    $('#sitebar').innerHTML = !ports.length ? '' : `<span>${esc(l.siteTitle)}</span>` + ports.map((p) => {
+      const url = running && st.sites?.[p];
+      return `<button class="ghost small" data-port="${p}"${running ? '' : ' disabled'}>${esc(l[SITE_NAMES[p]])}${icon('external', 14)}</button>` +
+        (url ? `<code>${esc(new URL(url).host)}</code>` : '') + (p === 80 ? `<span class="mut small">${esc(l.training)}</span>` : '');
+    }).join('') + (running ? '' : `<span class="mut small">${esc(l.siteOff)}</span>`);
+  }
+
   async function refresh() {
     st = await lab.state();
     if (st.phase === 'idle') pre = await lab.preflight();
@@ -196,12 +206,14 @@ window.LabPane = (() => {
     if (!confirm(L().killConfirm)) return;
     st = await lab.destroy(); render();
   };
-  document.querySelectorAll('#labtools [data-port]').forEach((b) => { b.onclick = async () => {
+  $('#sitebar').onclick = async (e) => {
+    const b = e.target.closest('[data-port]');
+    if (!b) return;
     b.disabled = true;
     const error = await lab.browser(Number(b.dataset.port));
     b.disabled = false;
     if (error) alert(error);
-  }; });
+  };
   lab.onChange(refresh);
   lab.onLog((l) => { st.log.push(l); const el = $('#lablog'); el.textContent += `\n${l}`; el.scrollTop = 1e9; });
   lab.onTermData(({ id, d }) => tabs.find((t) => t.id === id)?.term.write(d));
@@ -217,6 +229,6 @@ window.LabPane = (() => {
     render,
     setFont: (n) => setFont(n, false),
     onState(fn) { listener = fn; },
-    show(on) { visible = on; if (on) refresh().then(() => setTimeout(resize, 0)); },
+    show(on, id = null) { visible = on; room = id; render(); if (on) refresh().then(() => setTimeout(resize, 0)); },
   };
 })();
