@@ -199,9 +199,13 @@ endpoint('konta.podpowiedzi-obnizaja-xp', () => withStore((s) => {
   s.hint(q.id); s.hint(q.id);
   const r = s.answer(q.id, q.answers[0]);
   assert.strictEqual(r.xp, Math.round(full * 0.75), `po 2 z 3 podpowiedzi ma być 75% (${Math.round(full * 0.75)}), jest ${r.xp}`);
+  // Revealing every hint floors the reward at half. Verified from the XP ladder, not from a content shape:
+  // a three-hint task ([1, 1, 0.75, 0.5]) taken to the end, and a one-hint task ([1, 0.5]) if any ever exists.
+  const q3 = tasks.find((x) => x.hints.length === 3 && !s.user.solved[x.id]);
+  s.hint(q3.id); s.hint(q3.id); s.hint(q3.id);
+  assert.strictEqual(s.answer(q3.id, q3.answers[0]).xp, { 1: 10, 2: 20, 3: 30 }[TASKS.get(q3.id).room.level] / 2, 'trzy z trzech podpowiedzi: połowa XP');
   const q1 = tasks.find((x) => x.hints.length === 1 && !s.user.solved[x.id]);
-  s.hint(q1.id);
-  assert.strictEqual(s.answer(q1.id, q1.answers[0]).xp, { 1: 10, 2: 20, 3: 30 }[TASKS.get(q1.id).room.level] / 2, 'jedna podpowiedź: połowa XP');
+  if (q1) { s.hint(q1.id); assert.strictEqual(s.answer(q1.id, q1.answers[0]).xp, { 1: 10, 2: 20, 3: 30 }[TASKS.get(q1.id).room.level] / 2, 'jedna podpowiedź: połowa XP'); }
 }));
 endpoint('konta.kopia-postepow', () => withStore((s) => {
   s.register('ola', 'haslo123', 'zero');
