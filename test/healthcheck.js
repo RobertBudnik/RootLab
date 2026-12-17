@@ -20,7 +20,7 @@ require.cache['electron-stub'] = { id: 'electron-stub', exports: { app: { getVer
 
 const { PATHS } = require('../lab/content');
 const { MAP, UNLOCK_SHARE } = require('../lab/map');
-const { Store, TASKS } = require('../lab/store');
+const { Progress, TASKS, mergeData } = require('../lab/store');
 const { Settings } = require('../lab/settings');
 const placement = require('../lab/placement');
 const badges = require('../lab/badges');
@@ -171,29 +171,20 @@ endpoint('test-poziomujacy.nie-zdradza', () => {
   });
 });
 
-// ---- konta i postępy ----
-function withStore(fn) { const dir = tmp(); try { return fn(new Store(dir), dir); } finally { fs.rmSync(dir, { recursive: true, force: true }); } }
-endpoint('konta.rejestracja-i-haslo', () => withStore((s) => {
-  s.register('ola', 'haslo123', 'zero');
-  assert(s.user, 'po rejestracji brak zalogowanego konta');
-  const raw = fs.readFileSync(s.file, 'utf8');
-  assert(!raw.includes('haslo123'), 'hasło zapisane jawnym tekstem');
-  s.logout();
-  assert.throws(() => s.login('ola', 'zle'), 'złe hasło powinno odrzucić');
-  assert.throws(() => s.register('OLA', 'haslo123', 'zero'), 'zajęty nick (inna wielkość liter) powinien odrzucić');
-  s.login('ola', 'haslo123');
-  assert(s.user, 'poprawne logowanie powinno zadziałać');
-}));
-endpoint('konta.odpowiedz-i-xp', () => withStore((s) => {
-  s.register('ola', 'haslo123', 'zero');
+// ---- postępy (lokalny cache + chmura) ----
+function withProgress(fn) {
+  const dir = tmp();
+  try { const p = new Progress(dir); p.load({ id: 'u1', nick: 'ola' }, null); return fn(p, dir); }
+  finally { fs.rmSync(dir, { recursive: true, force: true }); }
+}
+endpoint('postep.odpowiedz-i-xp', () => withProgress((s) => {
   const t = tasks.find((x) => TASKS.get(x.id).room.level === 1) || tasks[0];
   assert.strictEqual(s.answer(t.id, 'zupełnie-zła-odpowiedź').ok, false, 'zła odpowiedź: ok=false');
   const r = s.answer(t.id, t.answers[0]);
   assert(r.ok && r.xp > 0, 'dobra odpowiedź powinna dać XP');
   assert.strictEqual(s.answer(t.id, t.answers[0]).xp, 0, 'drugie rozwiązanie: 0 XP');
 }));
-endpoint('konta.podpowiedzi-obnizaja-xp', () => withStore((s) => {
-  s.register('ola', 'haslo123', 'zero');
+endpoint('postep.podpowiedzi-obnizaja-xp', () => withProgress((s) => {
   const q = tasks.find((x) => x.hints.length === 3);
   const full = { 1: 10, 2: 20, 3: 30 }[TASKS.get(q.id).room.level];
   s.hint(q.id); s.hint(q.id);
@@ -207,18 +198,40 @@ endpoint('konta.podpowiedzi-obnizaja-xp', () => withStore((s) => {
   const q1 = tasks.find((x) => x.hints.length === 1 && !s.user.solved[x.id]);
   if (q1) { s.hint(q1.id); assert.strictEqual(s.answer(q1.id, q1.answers[0]).xp, { 1: 10, 2: 20, 3: 30 }[TASKS.get(q1.id).room.level] / 2, 'jedna podpowiedź: połowa XP'); }
 }));
-endpoint('konta.kopia-postepow', () => withStore((s) => {
-  s.register('ola', 'haslo123', 'zero');
+endpoint('postep.cache-na-dysku', () => withProgress((s, dir) => {
+  const t = tasks[0];
+  s.answer(t.id, t.answers[0]);
+  assert(s.queued, 'lokalna zmiana powinna oznaczyć queued (do wysłania)');
+  // Nowy obiekt wczytuje ten sam plik: postęp przetrwał restart i działa offline.
+  const again = new Progress(dir);
+  assert(again.hasCache && again.user.solved[t.id], 'postęp nie przetrwał w cache na dysku');
+}));
+endpoint('postep.kopia-postepow', () => withProgress((s) => {
   const q = tasks.find((x) => x.hints.length === 3);
   s.hint(q.id); s.hint(q.id); s.hint(q.id);
   const xp = s.answer(q.id, q.answers[0]).xp;
   const dump = s.exportData();
   assert(dump && dump.solved[q.id], 'eksport bez rozwiązanego zadania');
-  s.logout(); s.register('druga', 'haslo123', 'zero');
+  s.load({ id: 'u2', nick: 'druga' }, null); // inne konto, czysty start
+  assert(!s.user.solved[q.id], 'nowe konto powinno zaczynać bez postępów');
   s.importData(JSON.parse(JSON.stringify(dump)));
   assert.strictEqual(s.user.solved[q.id].xp, xp, 'import nie zachował obniżonego XP');
   assert.throws(() => s.importData({ format: 'nope' }), 'zły plik kopii powinien odrzucić');
 }));
+endpoint('postep.scalanie-deterministyczne', () => {
+  const local = { solved: { a: { xp: 10, at: 2 } }, hints: { a: 1 }, notes: { r1: { text: 'nowa', at: 200 } }, activity: { last: 50, days: { d1: 30 } }, skipped: ['podstawy'], tier: 'basic', onboarded: false };
+  const remote = { solved: { a: { xp: 20, at: 1 }, b: { xp: 5, at: 3 } }, hints: { a: 3 }, notes: { r1: { text: 'stara', at: 100 } }, activity: { last: 10, days: { d1: 10, d2: 7 } }, skipped: ['sieci'], tier: 'zero', onboarded: true };
+  const m = mergeData(local, remote);
+  assert.strictEqual(m.solved.a.xp, 20, 'solved: wygrywa wyższy XP');
+  assert(m.solved.b, 'solved: suma zadań z obu stron');
+  assert.strictEqual(m.hints.a, 3, 'hints: większa liczba');
+  assert.strictEqual(m.notes.r1.text, 'nowa', 'notes: nowszy wpis (po at) wygrywa');
+  assert.strictEqual(m.activity.days.d1, 30, 'activity: więcej sekund na dzień');
+  assert.strictEqual(m.activity.days.d2, 7, 'activity: dni z obu stron');
+  assert.deepStrictEqual([...m.skipped].sort(), ['podstawy', 'sieci'], 'skipped: suma');
+  assert.strictEqual(m.tier, 'basic', 'tier: ustawiony lokalnie bije domyślny zero');
+  assert.strictEqual(m.onboarded, true, 'onboarded: prawda, jeśli po którejś stronie');
+});
 
 // ---- ustawienia ----
 endpoint('ustawienia.whitelist', () => {

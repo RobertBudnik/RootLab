@@ -29,11 +29,13 @@ Interface code: [`src/app.js`](../src/app.js) draws the screens, [`src/labpane.j
 
 The first screen after you open the app. On the left there is a short description of RootLab and the four paths with the jobs they lead to. On the right there is a card with the form. The screenshot shows signing in; the link under the button switches to creating an account.
 
-- **Nickname and password** (at least 6 characters). The account exists only on this computer, so there is no e-mail and no password reset over the internet.
+- **E-mail and password** (at least 10 characters, checked for strength). The account lives in the cloud (Supabase Auth), so progress follows you between computers and the leaderboard is shared.
+- **Nickname** (when you create an account) is your public name on the leaderboard and must be unique. The e-mail stays private and is never shown to other players.
+- **Email code.** A new account confirms the e-mail with a 6-digit code sent by Supabase; the same code flow resets a forgotten password.
 - **Your level** (when you create an account) decides which path the app suggests first. “From zero” starts with the Fundamentals, and the higher levels lead to the career paths.
 - You can change the interface language under the form.
 
-**How it works.** The form calls `lab.register` or `lab.login` (channels `user:register`, `user:login`). The accounts are in the file `konta.json` in `~/Library/Application Support/pentest-academy-lab/`. The password is stored as a scrypt hash with a random salt and compared in constant time (`timingSafeEqual`). The list of paths is drawn by the function `statics()` from the same map that the Learn screen uses, so the numbers of rooms and tasks always match.
+**How it works.** The card is rendered by `renderAuth()` in `src/app.js` and drives the Supabase Auth channels in `lab/auth.js` (`auth:signup`, `auth:verify`, `auth:signin`, `auth:recover`, `auth:reset`, `auth:logout`). Passwords are only ever sent to Supabase, which hashes them; the client never stores a raw password. After the first sign-in the session (refresh token) is cached in `sesja.json`, so later launches open **offline** for that user. Progress is held locally and synced to the cloud in the background; the sign-in screen is shown only when there is no cached session yet.
 
 ## 2. Tour
 
