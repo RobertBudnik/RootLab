@@ -333,7 +333,7 @@ function roomPane() {
     const input = c.querySelector('input');
     if (input) { typed[c.dataset.task] = input.value; errors[c.dataset.task] = c.querySelector('.err').textContent; }
   });
-  const scroll = $('#roompane').scrollTop;
+  const scroll = $('#roomtasks').scrollTop;
   const ta = $('#notetext'), keep = ta && ta.dataset.room === roomId
     ? { text: ta.value, focus: document.activeElement === ta, a: ta.selectionStart, b: ta.selectionEnd, state: $('#notestate').textContent } : null;
 
@@ -364,7 +364,7 @@ function roomPane() {
   };
   note$.onblur = flushNote;
   if ($('#socstart')) $('#socstart').onclick = () => { socBusy = true; roomPane(); lab.soc().then(() => LabPane.refresh()); };
-  $('#roompane').scrollTop = scroll;
+  $('#roomtasks').scrollTop = scroll;
 
   $('#back').onclick = showLearn;
   $('#backpath').onclick = () => showPath(p.id);
@@ -423,7 +423,7 @@ function openRoom(id) {
   openSections = new Set([Math.max(0, first)]);
   $('#roompane').innerHTML = '';
   shell(); roomPane();
-  $('#roompane').scrollTop = 0;
+  $('#roomtasks').scrollTop = 0;
   LabPane.show(true);
 }
 

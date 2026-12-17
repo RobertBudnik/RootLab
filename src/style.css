@@ -188,10 +188,10 @@ button.line:not(:disabled):hover{background:var(--bg)}
 
 /* room */
 #room{flex:1;display:flex;min-height:0}
-#roomtasks{width:43%;min-width:380px;max-width:620px;flex:none;display:flex;flex-direction:column;min-height:0}
-#roomhead{flex:none;padding:12px 48px 0}#roomhead .caps{margin-top:18px}#roomhead h1{margin-top:4px}
+#roomtasks{width:43%;min-width:380px;max-width:620px;flex:none;display:flex;flex-direction:column;min-height:0;overflow:auto}
+#roomhead{flex:none;position:sticky;top:0;z-index:5;background:var(--bg);padding:12px 48px 10px}#roomhead .caps{margin-top:18px}#roomhead h1{margin-top:4px}
 .roomprog{display:flex;align-items:center;gap:12px;margin:24px 0;font-size:12.5px;font-weight:500;color:var(--ink-secondary)}.roomprog .bar{flex:0 1 220px;margin:0}.roomprog span{white-space:nowrap}
-#roompane{flex:1;overflow:auto;padding:0 48px 40px;display:flex;flex-direction:column;gap:16px}#roompane>*{flex:none}
+#roompane{padding:0 48px 40px;display:flex;flex-direction:column;gap:16px}#roompane>*{flex:none}
 .acchead{display:flex;gap:14px;align-items:center;width:100%;background:none;border:0;padding:16px 22px;text-align:left}.acchead .ltext .t{font-size:14.5px}.acchead .icon{color:var(--ink-secondary)}
 .acc.now .acchead{background:var(--accent-tint);--ink-secondary:var(--on-tint-secondary)}.acc.todo:not(.open) .t{color:var(--ink-secondary)}
 .accbody{padding:4px 22px 22px}.acc.now .accbody{padding-top:18px}.theory{line-height:1.6}.theory p{margin:0 0 10px}.theory ul,.theory ol{padding-left:20px}
