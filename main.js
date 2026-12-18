@@ -11,7 +11,14 @@ function create() {
   });
   win.webContents.on('will-navigate', (e) => e.preventDefault());
   win.loadFile(path.join(__dirname, 'src', 'index.html'));
-  win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
+  // Only https links leave the app; file:, custom schemes and the like never reach the system.
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    try { if (new URL(url).protocol === 'https:') shell.openExternal(url); } catch { /* not a URL */ }
+    return { action: 'deny' };
+  });
+  // The window needs no camera, microphone, location or notification permission from the page.
+  win.webContents.session.setPermissionRequestHandler((_wc, _permission, done) => done(false));
+  win.webContents.on('will-attach-webview', (e) => e.preventDefault());
 }
 app.whenReady().then(() => {
   // Theme from settings before the window opens, so that the wrong colour does not flash.

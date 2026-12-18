@@ -1,8 +1,9 @@
 'use strict';
 // The bridge between the orchestrator and the window: IPC, the terminal (node-pty), tasks, cleanup on exit.
-const { app, ipcMain, dialog, powerMonitor, shell, nativeTheme, clipboard, Menu, BrowserWindow, Notification } = require('electron');
+const { app, ipcMain, safeStorage, dialog, powerMonitor, shell, nativeTheme, clipboard, Menu, BrowserWindow, Notification } = require('electron');
 const fs = require('fs');
 const path = require('path');
+const { pathToFileURL } = require('url');
 const pty = require('node-pty');
 const { Lab } = require('./orchestrator');
 const { Progress, rankOf } = require('./store');
@@ -21,9 +22,18 @@ const { openSites, closeSites, siteUrls } = require('./browser');
 const unpacked = (p) => p.replace('app.asar', 'app.asar.unpacked'); // limactl cannot read from asar
 
 module.exports = function registerLab() {
+  // Only the app's own page, in the main frame, may call the main process. Anything else
+  // (another frame, a page that got loaded by mistake) is refused.
+  const PAGE = pathToFileURL(path.join(__dirname, '..', 'src', 'index.html')).href;
+  const trusted = (e) => e.senderFrame === e.sender.mainFrame && String(e.senderFrame?.url || '').split(/[?#]/)[0] === PAGE;
+  const handle = (channel, fn) => ipcMain.handle(channel, (e, ...args) => {
+    if (!trusted(e)) throw new Error('untrusted-sender');
+    return fn(e, ...args);
+  });
+  const on = (channel, fn) => ipcMain.on(channel, (e, ...args) => { if (trusted(e)) fn(e, ...args); });
   const lab = new Lab({ scenarioDir: unpacked(path.join(__dirname, 'scenarios', 'poligon')) });
   const store = new Progress(lab.dataDir);
-  const auth = new Auth({ dir: lab.dataDir });
+  const auth = new Auth({ dir: lab.dataDir, safe: safeStorage });
   const settings = new Settings(lab.dataDir, app.getLocale());
   const applySettings = () => {
     lab.lang = settings.data.lang;
@@ -130,12 +140,12 @@ module.exports = function registerLab() {
     email: auth.user?.email || null, ...extra,
   });
   const attempt = (fn) => { try { fn(); return account(); } catch (e) { return { error: e.message }; } };
-  ipcMain.handle('user:get', () => account());
+  handle('user:get', () => account());
 
   // --- Cloud authentication (Supabase Auth) ---
   // Decide the first screen. Local-first: a cached session plus a local progress cache
   // means we open straight into the app (works OFFLINE) and reconcile in the background.
-  ipcMain.handle('auth:boot', async () => {
+  handle('auth:boot', async () => {
     if (!auth.configured) return account({ stage: 'unconfigured' });
     if (auth.saved?.refresh && store.hasCache) {
       sync(); // background; the window follows the sync indicator
@@ -152,8 +162,8 @@ module.exports = function registerLab() {
       return account({ stage: 'login' });
     }
   });
-  ipcMain.handle('auth:sync', async () => { await sync(); return { sync: syncState }; });
-  ipcMain.handle('auth:signup', async (_e, email, pass, nick, tier) => {
+  handle('auth:sync', async () => { await sync(); return { sync: syncState }; });
+  handle('auth:signup', async (_e, email, pass, nick, tier) => {
     nick = String(nick || '').trim();
     if (!/^[\p{L}\p{N}_-]{3,20}$/u.test(nick)) return { error: 'nickFormat' };
     const weak = weakReason(pass, { email, nick });
@@ -166,17 +176,17 @@ module.exports = function registerLab() {
       return account({ stage: 'app' });
     } catch (e) { return { error: authError(e) }; }
   });
-  ipcMain.handle('auth:verify', async (_e, email, code) => {
+  handle('auth:verify', async (_e, email, code) => {
     try {
       const res = await auth.verifySignup(String(email).trim(), String(code).trim());
       await inTurn(() => loadProgress(res.user));
       return account({ stage: 'app' });
     } catch (e) { return { error: authError(e) }; }
   });
-  ipcMain.handle('auth:resend', async (_e, email) => {
+  handle('auth:resend', async (_e, email) => {
     try { await auth.resend(String(email).trim()); return { ok: true }; } catch (e) { return { error: authError(e) }; }
   });
-  ipcMain.handle('auth:signin', async (_e, email, pass) => {
+  handle('auth:signin', async (_e, email, pass) => {
     try {
       const res = await auth.signIn(String(email).trim(), pass);
       await inTurn(() => loadProgress(res.user));
@@ -187,10 +197,10 @@ module.exports = function registerLab() {
       return { error: key };
     }
   });
-  ipcMain.handle('auth:recover', async (_e, email) => {
+  handle('auth:recover', async (_e, email) => {
     try { await auth.recover(String(email).trim()); return { ok: true }; } catch (e) { return { error: authError(e) }; }
   });
-  ipcMain.handle('auth:reset', async (_e, email, code, pass) => {
+  handle('auth:reset', async (_e, email, code, pass) => {
     const weak = weakReason(pass, { email });
     if (weak) return { error: weak };
     try {
@@ -199,7 +209,7 @@ module.exports = function registerLab() {
       return account({ stage: 'app' });
     } catch (e) { return { error: authError(e) }; }
   });
-  ipcMain.handle('auth:logout', async () => {
+  handle('auth:logout', async () => {
     await sync(); // push anything queued before clearing the local cache
     try { await auth.signOut(); } catch { /* sign out locally anyway */ }
     store.clear();
@@ -207,19 +217,19 @@ module.exports = function registerLab() {
     return account({ stage: 'login' });
   });
 
-  ipcMain.handle('user:hint', (_e, id) => { store.hint(id); syncSoon(); return account(); });
-  ipcMain.handle('user:answer', (_e, id, text) => { const r = store.answer(id, text); if (store.dirty) syncSoon(); return { ...r, ...account() }; });
-  ipcMain.handle('review:get', () => store.review(settings.data.lang));
-  ipcMain.handle('review:answer', (_e, id, text) => { const r = store.reviewAnswer(id, text, settings.data.lang); if (store.dirty) syncSoon(); return { ...r, ...account() }; });
-  ipcMain.handle('review:show', (_e, id) => { const r = store.reviewShow(id, settings.data.lang); if (store.dirty) syncSoon(); return { ...r, ...account() }; });
-  ipcMain.handle('user:leaderboard', async () => ({ global: await globalView() }));
-  ipcMain.on('user:activity', () => { if (lab.phase === 'running') { store.activity(); syncSoon(); } });
-  ipcMain.handle('user:password', async (_e, oldPass, newPass) => {
+  handle('user:hint', (_e, id) => { store.hint(id); syncSoon(); return account(); });
+  handle('user:answer', (_e, id, text) => { const r = store.answer(id, text); if (store.dirty) syncSoon(); return { ...r, ...account() }; });
+  handle('review:get', () => store.review(settings.data.lang));
+  handle('review:answer', (_e, id, text) => { const r = store.reviewAnswer(id, text, settings.data.lang); if (store.dirty) syncSoon(); return { ...r, ...account() }; });
+  handle('review:show', (_e, id) => { const r = store.reviewShow(id, settings.data.lang); if (store.dirty) syncSoon(); return { ...r, ...account() }; });
+  handle('user:leaderboard', async () => ({ global: await globalView() }));
+  on('user:activity', () => { if (lab.phase === 'running') { store.activity(); syncSoon(); } });
+  handle('user:password', async (_e, oldPass, newPass) => {
     const weak = weakReason(newPass, { email: auth.user?.email, nick: store.user?.name });
     if (weak) return { error: weak };
     try { await auth.changePassword(oldPass, newPass); return { ok: true }; } catch (e) { return { error: authError(e) }; }
   });
-  ipcMain.handle('user:delete', async (_e, pass) => {
+  handle('user:delete', async (_e, pass) => {
     try {
       await auth.deleteAccount(pass);
       store.clear();
@@ -227,32 +237,32 @@ module.exports = function registerLab() {
       return account({ stage: 'login' });
     } catch (e) { return { error: authError(e) }; }
   });
-  ipcMain.handle('placement:get', () => placement.questions(settings.data.lang));
-  ipcMain.handle('placement:submit', (_e, answers) => {
+  handle('placement:get', () => placement.questions(settings.data.lang));
+  handle('placement:submit', (_e, answers) => {
     const result = placement.grade(answers, settings.data.lang);
     if (result.passed) { store.skip('podstawy'); syncSoon(); }
     return { ...result, ...account() };
   });
-  ipcMain.handle('user:onboarded', () => { store.onboarded(); syncSoon(); return account(); });
+  handle('user:onboarded', () => { store.onboarded(); syncSoon(); return account(); });
   // Do not return the whole account: the window saves while the user types and should not be drawn again.
-  ipcMain.handle('user:note', (_e, roomId, text) => { try { store.note(roomId, text); syncSoon(); return { ok: true }; } catch (e) { return { error: e.message }; } });
-  ipcMain.handle('user:import', async () => {
+  handle('user:note', (_e, roomId, text) => { try { store.note(roomId, text); syncSoon(); return { ok: true }; } catch (e) { return { error: e.message }; } });
+  handle('user:import', async () => {
     const { canceled, filePaths } = await dialog.showOpenDialog({ filters: [{ name: 'JSON', extensions: ['json'] }], properties: ['openFile'] });
     if (canceled) return account();
     const r = attempt(() => store.importData(JSON.parse(fs.readFileSync(filePaths[0], 'utf8'))));
     if (store.dirty) syncSoon();
     return r;
   });
-  ipcMain.handle('settings:set', (_e, patch) => { settings.set(patch); applySettings(); return account(); });
-  ipcMain.handle('app:update', async () => {
+  handle('settings:set', (_e, patch) => { settings.set(patch); applySettings(); return account(); });
+  handle('app:update', async () => {
     try { return await updater.check(); } catch { return null; } // no internet: no message
   });
-  ipcMain.handle('app:updateDownload', async () => {
+  handle('app:updateDownload', async () => {
     try { return { version: await updater.download((pct) => send('app:updateProgress', pct)) }; } catch (e) { return { error: e.message }; }
   });
-  ipcMain.handle('app:updateRestart', () => updater.restart());
-  ipcMain.handle('app:open', (_e, url) => { if (/^https:\/\/github\.com\/RobertBudnik\//.test(url)) shell.openExternal(url); });
-  ipcMain.handle('user:export', async () => {
+  handle('app:updateRestart', () => updater.restart());
+  handle('app:open', (_e, url) => { if (/^https:\/\/github\.com\/RobertBudnik\//.test(url)) shell.openExternal(url); });
+  handle('user:export', async () => {
     const data = store.exportData();
     if (!data) return false;
     const { canceled, filePath } = await dialog.showSaveDialog({ defaultPath: `profil-${data.name}.json` });
@@ -260,46 +270,46 @@ module.exports = function registerLab() {
     fs.writeFileSync(filePath, JSON.stringify(data, null, 2));
     return true;
   });
-  ipcMain.handle('lab:browser', async (_e, port) => {
+  handle('lab:browser', async (_e, port) => {
     try {
       const url = (await openSites(lab))?.[port];
       if (url) await shell.openExternal(url);
       return null;
     } catch (e) { return e.message; }
   });
-  ipcMain.handle('lab:state', state);
-  ipcMain.handle('lab:preflight', () => lab.preflight());
-  ipcMain.handle('lab:start', async () => {
+  handle('lab:state', state);
+  handle('lab:preflight', () => lab.preflight());
+  handle('lab:start', async () => {
     logLines = [];
     try { await lab.start(); } catch (e) { send('lab:log', e.message); }
     return state();
   });
-  ipcMain.handle('lab:soc', async () => {
+  handle('lab:soc', async () => {
     try { await lab.enableSoc(); } catch (e) { send('lab:log', e.message); }
     send('lab:change');
     return state();
   });
-  ipcMain.handle('lab:extend', () => { try { lab.extend(); } catch (e) { lab.error = e.message; } return state(); });
-  ipcMain.handle('lab:repair', async (_e, full) => {
+  handle('lab:extend', () => { try { lab.extend(); } catch (e) { lab.error = e.message; } return state(); });
+  handle('lab:repair', async (_e, full) => {
     logLines = [];
     try { await lab.repair(!!full); } catch (e) { lab.error = e.message; send('lab:log', e.message); }
     send('lab:change');
     return state();
   });
-  ipcMain.handle('lab:disk', () => lab.diskUsage().catch(() => null));
-  ipcMain.handle('lab:removeAll', async () => {
+  handle('lab:disk', () => lab.diskUsage().catch(() => null));
+  handle('lab:removeAll', async () => {
     closeTerm();
     try { await lab.removeAll(); } catch (e) { lab.error = e.message; }
     send('lab:change');
     return state();
   });
-  ipcMain.handle('lab:destroy', async () => {
+  handle('lab:destroy', async () => {
     closeTerm();
     try { await lab.destroy(); } catch (e) { lab.error = e.message; }
     send('lab:change');
     return state();
   });
-  ipcMain.handle('term:open', (_e, id, cols, rows) => {
+  handle('term:open', (_e, id, cols, rows) => {
     if (lab.phase !== 'running' || typeof id !== 'number') return false;
     closeTerm(id);
     if (terms.size >= 4) return false;
@@ -313,13 +323,13 @@ module.exports = function registerLab() {
     t.onExit(() => { if (terms.get(id) === t) { terms.delete(id); send('term:exit', id); } });
     return true;
   });
-  ipcMain.on('term:input', (_e, id, data) => terms.get(id)?.write(String(data)));
-  ipcMain.on('term:resize', (_e, id, cols, rows) => { if (cols > 0 && rows > 0) terms.get(id)?.resize(cols, rows); });
-  ipcMain.on('term:close', (_e, id) => closeTerm(id));
-  ipcMain.handle('clip:read', () => clipboard.readText());
-  ipcMain.handle('clip:write', (_e, text) => { clipboard.writeText(String(text)); });
+  on('term:input', (_e, id, data) => terms.get(id)?.write(String(data)));
+  on('term:resize', (_e, id, cols, rows) => { if (cols > 0 && rows > 0) terms.get(id)?.resize(cols, rows); });
+  on('term:close', (_e, id) => closeTerm(id));
+  handle('clip:read', () => clipboard.readText());
+  handle('clip:write', (_e, text) => { clipboard.writeText(String(text)); });
   // The right-click menu in the terminal; returns the chosen action.
-  ipcMain.handle('term:menu', (e, labels, canCopy) => new Promise((resolve) => {
+  handle('term:menu', (e, labels, canCopy) => new Promise((resolve) => {
     let picked = null;
     const item = (key, extra = {}) => ({ label: labels[key], click: () => { picked = key; }, ...extra });
     Menu.buildFromTemplate([item('copy', { enabled: !!canCopy }), item('paste'), { type: 'separator' }, item('selectAll'), item('find'), item('clear')])

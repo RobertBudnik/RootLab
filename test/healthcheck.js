@@ -234,6 +234,40 @@ endpoint('postep.powtorki', () => withProgress((s) => {
   assert.strictEqual(m.reviews.a.box, 2, 'scalanie: nowszy wpis wygrywa');
   assert(m.reviews.b, 'scalanie: wpis z drugiej strony zostaje');
 }));
+endpoint('bezpieczenstwo.token-szyfrowany', () => {
+  const { Auth } = require('../lab/auth');
+  const dir = tmp();
+  const safe = { isEncryptionAvailable: () => true, encryptString: (t) => Buffer.from(`x:${t}`).reverse(), decryptString: (b) => Buffer.from(b).reverse().toString().slice(2) };
+  const a = new Auth({ url: 'https://x.example', key: 'k'.repeat(30), dir, safe });
+  a._store({ access_token: 'acc', refresh_token: 'sekretny-refresh', expires_in: 3600, user: { id: 'u1', email: 'a@b.c' } });
+  const raw = fs.readFileSync(path.join(dir, 'sesja.json'), 'utf8');
+  assert(!raw.includes('sekretny-refresh'), 'token nie leży jawnie na dysku');
+  assert.strictEqual(new Auth({ url: 'https://x.example', key: 'k'.repeat(30), dir, safe }).saved.refresh, 'sekretny-refresh', 'odczyt po odszyfrowaniu');
+  assert.strictEqual(new Auth({ url: 'https://x.example', key: 'k'.repeat(30), dir }).saved, null, 'bez klucza systemowego szyfrowany token = brak sesji');
+  fs.writeFileSync(path.join(dir, 'sesja.json'), JSON.stringify({ refresh: 'stary', id: 'u1' }));
+  assert.strictEqual(new Auth({ url: 'https://x.example', key: 'k'.repeat(30), dir, safe }).saved.refresh, 'stary', 'stary plik jawny nadal działa');
+});
+endpoint('bezpieczenstwo.konfiguracja-okna', () => {
+  const root = path.join(__dirname, '..');
+  const csp = fs.readFileSync(path.join(root, 'src', 'index.html'), 'utf8').match(/Content-Security-Policy" content="([^"]+)"/)[1];
+  for (const d of ["default-src 'self'", "base-uri 'none'", "form-action 'none'", "object-src 'none'", "frame-src 'none'"]) assert(csp.includes(d), `CSP bez: ${d}`);
+  assert(!/script-src[^;]*unsafe/.test(csp) && !/default-src[^;]*unsafe/.test(csp), 'CSP nie wpuszcza skryptów inline');
+  const main = fs.readFileSync(path.join(root, 'main.js'), 'utf8');
+  assert(/protocol === 'https:'/.test(main), 'linki zewnętrzne tylko https');
+  assert(/setPermissionRequestHandler/.test(main), 'okno odmawia uprawnień');
+  const ipc = fs.readFileSync(path.join(root, 'lab', 'ipc.js'), 'utf8');
+  assert.strictEqual((ipc.match(/ipcMain\.(handle|on)\(/g) || []).length, 2, 'wszystkie kanały idą przez handle()/on() ze sprawdzeniem nadawcy');
+  for (const f of ['app.js', 'labpane.js']) assert(fs.readFileSync(path.join(root, 'src', f), 'utf8').includes("\"'\": '&#39;'"), `${f}: esc zamienia apostrof`);
+});
+endpoint('bezpieczenstwo.baza-i-funkcja', () => {
+  const root = path.join(__dirname, '..', 'supabase');
+  const sql = fs.readdirSync(path.join(root, 'migrations')).map((f) => fs.readFileSync(path.join(root, 'migrations', f), 'utf8')).join('\n');
+  assert(/profiles_nick_check[\s\S]*between 3 and 20/.test(sql), 'nick w bazie 3-20 znaków');
+  assert(/trigger ranking_take_nick/.test(sql), 'nick w rankingu zawsze z profilu');
+  const fn = fs.readFileSync(path.join(root, 'functions', 'delete-account', 'index.ts'), 'utf8');
+  assert(/signInWithPassword/.test(fn) && /bad_password/.test(fn), 'funkcja sprawdza hasło po stronie serwera');
+  assert(!/Allow-Origin/.test(fn), 'funkcja bez CORS *');
+});
 endpoint('tresc.bank-powtorek', () => {
   const { BANK } = require('../lab/review-bank');
   const rooms = new Set(PATHS.flatMap((p) => p.rooms.map((r) => r.id)));
@@ -371,12 +405,17 @@ endpoint('ipc.akcje-uzytkownika', () => {
     Object.assign(require.cache['electron-stub'].exports, { ipcMain: { handle: add, on: add }, nativeTheme: {}, powerMonitor: { on: () => {} }, BrowserWindow: { getAllWindows: () => [] } });
     require.cache['electron-stub'].exports.app.getLocale = () => 'pl';
     require('../lab/ipc')();
+    const frame = { url: require('url').pathToFileURL(path.join(__dirname, '..', 'src', 'index.html')).href + '#x' };
+    const ev = { sender: { mainFrame: frame }, senderFrame: frame };
+    const other = { url: 'file:///tmp/obca.html' };
+    assert.throws(() => calls['user:get']({ sender: { mainFrame: other }, senderFrame: other }), /untrusted-sender/, 'obca strona nie wywoła kanału');
+    assert.throws(() => calls['user:get']({ sender: { mainFrame: frame }, senderFrame: { url: frame.url } }), /untrusted-sender/, 'ramka podrzędna nie wywoła kanału');
     const task = rooms[0].tasks[0];
-    calls['user:hint']({}, task.id);
-    calls['user:answer']({}, task.id, [task.answers].flat()[0]);
-    calls['user:onboarded']({});
-    assert.deepStrictEqual(calls['user:note']({}, rooms[0].id, 'x'), { ok: true });
-    calls['placement:submit']({}, {});
+    calls['user:hint'](ev, task.id);
+    calls['user:answer'](ev, task.id, [task.answers].flat()[0]);
+    calls['user:onboarded'](ev);
+    assert.deepStrictEqual(calls['user:note'](ev, rooms[0].id, 'x'), { ok: true });
+    calls['placement:submit'](ev, {});
   } finally { process.env.HOME = home; }
 });
 
