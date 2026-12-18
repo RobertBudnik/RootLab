@@ -1,7 +1,7 @@
 // The lab panel: VM controls and SSH terminals (up to 4 tabs). One for the whole app.
 window.LabPane = (() => {
   const $ = (s) => document.querySelector(s);
-  const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const L = () => window.T().lab;
   const MAX_TABS = 4, DEFAULT_FONT = 13;
   let st = { phase: 'idle', log: [] }, pre, visible = false, listener = () => {};

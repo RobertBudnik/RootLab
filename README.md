@@ -6,7 +6,7 @@ A macOS app for learning penetration testing and SOC work from zero. Every room 
 
 ## What is inside
 
-- **40 rooms and 203 tasks** in four paths: Fundamentals, Junior Pentester, Defence / SOC, and Web and forensics.
+- **41 rooms and 207 tasks** in four paths: Fundamentals, Junior Pentester, Defence / SOC, and Web and forensics.
 - **A lab on your Mac.** An attacker machine with Kali tools, a target with services that are vulnerable on purpose, and a SOC server with logs. They run in a private network that your home network cannot see.
 - **The SOC path is one case.** You investigate a break-in on the web01 server: first the logs, then a traffic recording and data sent out through DNS, and finally a list of indicators of compromise and a report.
 - **Tools that check your work.** Detection rules, the IOC list, the incident report and the penetration test report are graded on the lab machines. The tool tells you what is missing, but it does not give you the answer.

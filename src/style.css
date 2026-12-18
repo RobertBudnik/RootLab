@@ -193,6 +193,7 @@ button.node:not(:disabled):hover{border-color:var(--accent)}.node:disabled{opaci
 .opt input{position:absolute;opacity:0;pointer-events:none}.opt .mark{width:28px;height:28px}
 .opt:has(:checked){background:var(--accent-tint);box-shadow:inset 0 0 0 1px var(--accent);border-color:var(--accent)}.opt:has(:checked) .mark{background:var(--accent-fill);color:var(--accent-ink)}
 .opt:has(:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
+button.opt{width:100%;text-align:left;cursor:pointer;font-family:inherit}button.opt:hover{border-color:var(--accent)}.opts+p{margin-top:16px}
 .testnav{display:flex;justify-content:space-between}
 
 /* leaderboard */

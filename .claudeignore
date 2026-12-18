@@ -1,0 +1,16 @@
+PLAN.md
+docs/
+node_modules/
+package-lock.json
+yarn.lock
+pnpm-lock.yaml
+dist/
+out/
+build/
+release/
+*.dmg
+*.zip
+*.blockmap
+*.log
+.DS_Store
+coverage/

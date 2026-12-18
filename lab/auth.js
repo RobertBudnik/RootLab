@@ -2,7 +2,8 @@
 // Supabase Auth over fetch, no library. Email + password with a 6-digit email code
 // for verifying sign-up and for resetting the password. Passwords are only ever
 // sent to Supabase, which hashes them; we never store or handle a raw password.
-// Only the refresh token and the user id are kept on disk, in sesja.json.
+// Only the refresh token and the user id are kept on disk, in sesja.json. The token is
+// encrypted with the system keychain (Electron safeStorage) when it is available.
 const fs = require('fs');
 const path = require('path');
 
@@ -21,14 +22,25 @@ function loadConfig() {
 }
 
 class Auth {
-  constructor({ url, key, dir, fetchImpl = fetch } = {}) {
+  constructor({ url, key, dir, fetchImpl = fetch, safe = null } = {}) {
     const cfg = loadConfig();
     this.url = String(url ?? cfg.url ?? '').replace(/\/+$/, '');
     this.key = String(key ?? cfg.key ?? '');
     this.fetch = fetchImpl;
     this.file = path.join(dir, 'sesja.json');
     this.session = null; // { access, refresh, exp, user: { id, email, nick } }
-    try { this.saved = JSON.parse(fs.readFileSync(this.file, 'utf8')); } catch { this.saved = null; }
+    this.safe = safe && safe.isEncryptionAvailable() ? safe : null;
+    this.saved = this._read();
+  }
+
+  // The stored session: { refresh, id }. An encrypted token that cannot be decrypted (another
+  // keychain, a copied file) counts as no session, so the user just signs in again.
+  _read() {
+    try {
+      const f = JSON.parse(fs.readFileSync(this.file, 'utf8'));
+      if (f.enc) return this.safe ? { refresh: this.safe.decryptString(Buffer.from(f.enc, 'base64')), id: f.id } : null;
+      return f.refresh ? f : null; // an older plain file: it is encrypted at the next sign-in
+    } catch { return null; }
   }
 
   get configured() { return /^https:\/\//.test(this.url) && this.key.length > 20; }
@@ -68,7 +80,8 @@ class Auth {
     };
     this.saved = { refresh: this.session.refresh, id: this.session.user.id };
     fs.mkdirSync(path.dirname(this.file), { recursive: true });
-    fs.writeFileSync(`${this.file}.tmp`, JSON.stringify(this.saved), { mode: 0o600 });
+    const file = this.safe ? { enc: this.safe.encryptString(this.saved.refresh).toString('base64'), id: this.saved.id } : this.saved;
+    fs.writeFileSync(`${this.file}.tmp`, JSON.stringify(file), { mode: 0o600 });
     fs.renameSync(`${this.file}.tmp`, this.file);
     return this.session;
   }
@@ -165,7 +178,7 @@ class Auth {
   async deleteAccount(password) {
     await this.verifyPassword(password);
     const token = await this.token();
-    await this.call('POST', '/functions/v1/delete-account', { token, body: {} });
+    await this.call('POST', '/functions/v1/delete-account', { token, body: { password } });
     this._forget();
   }
 }
