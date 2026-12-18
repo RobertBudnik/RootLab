@@ -24,7 +24,7 @@ const MAP = [
     modules: [
       [{ pl: 'Rozpoznanie', en: 'Recon' }, ['nmap', 'ftp', 'smb']],
       [{ pl: 'Metasploit', en: 'Metasploit' }, ['msf', soon('msf-sesje', 'Metasploit: sesje i moduły pomocnicze', 'Metasploit: sessions and auxiliary modules')]],
-      [{ pl: 'Aplikacje webowe', en: 'Web applications' }, ['http', 'enum', 'sesje', 'pliki', 'sqli', 'dvwa', soon('xss', 'XSS: skrypt w cudzej stronie', 'XSS: a script in someone else’s page'), soon('upload', 'Wysyłanie plików bez kontroli', 'Unchecked file uploads')]],
+      [{ pl: 'Aplikacje webowe', en: 'Web applications' }, ['http', 'enum', 'sesje', 'pliki', 'sqli', 'lata-sqli', 'dvwa', soon('xss', 'XSS: skrypt w cudzej stronie', 'XSS: a script in someone else’s page'), soon('upload', 'Wysyłanie plików bez kontroli', 'Unchecked file uploads')]],
       [{ pl: 'Hasła', en: 'Passwords' }, ['john', 'hydra', soon('wordlisty', 'Listy słów i reguły', 'Wordlists and rules')]],
       [{ pl: 'Eskalacja uprawnień', en: 'Privilege escalation' }, ['sudo', 'suid', 'cron', soon('path', 'Zmienna PATH i zapisywalne pliki', 'PATH and writable files')]],
       [{ pl: 'Raport', en: 'Report' }, ['raport']],

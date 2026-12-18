@@ -10,6 +10,7 @@
 const fs = require('fs');
 const path = require('path');
 const { PATHS } = require('./content');
+const { BANK } = require('./review-bank');
 const { MAP, UNLOCK_SHARE } = require('./map');
 const badges = require('./badges');
 
@@ -74,7 +75,36 @@ function stats(u, now = new Date()) {
 }
 
 const NOTE_MAX = 20000;
-const empty = () => ({ solved: {}, hints: {}, notes: {}, activity: { last: 0, days: {} }, skipped: [] });
+const empty = () => ({ solved: {}, hints: {}, notes: {}, activity: { last: 0, days: {} }, skipped: [], reviews: {} });
+
+// Reviews (Leitner boxes): a solved task comes back after 1, 3, 7, 14 and then every 30 days. Reviews give no XP.
+const DAY_MS = 86400000;
+const REVIEW_DAYS = [1, 3, 7, 14, 30];
+const REVIEW_BATCH = 5;
+// A task can be reviewed when it is listed in REVIEW_IDS (content.js) and its answer is not a flag found on a lab machine.
+const reviewable = (t) => t.review === true && !t.answers.some((a) => /^PA\{/i.test(a));
+const BANK_BY_ID = new Map(BANK.map((b) => [b.id, b]));
+// When the learner finished the room (the last task solved), or null while it is not finished.
+const roomDoneAt = (u, roomId) => {
+  const r = ROOMS.get(roomId);
+  return r && r.tasks.every((t) => u.solved[t.id]) ? Math.max(...r.tasks.map((t) => u.solved[t.id].at)) : null;
+};
+// Reviews that are due, the longest overdue first: solved review tasks, and bank questions of finished rooms.
+// Anything never reviewed is due a day after it was solved or the room was finished.
+const reviewDue = (u, now = Date.now()) => {
+  const all = Object.entries(u.solved).filter(([id]) => TASKS.has(id) && reviewable(TASKS.get(id))).map(([id, s]) => [id, s.at]);
+  for (const b of BANK) { const at = roomDoneAt(u, b.room); if (at !== null) all.push([b.id, at]); }
+  return all.map(([id, at]) => [id, u.reviews?.[id]?.due ?? at + DAY_MS]).filter(([, due]) => due <= now).sort((a, b) => a[1] - b[1]).map(([id]) => id);
+};
+// Moves an item to the next box after a right answer, or back to the first one after a miss.
+const schedule = (u, id, right, now = Date.now()) => {
+  const box = right ? Math.min((u.reviews?.[id]?.box || 0) + 1, REVIEW_DAYS.length) : 0;
+  u.reviews ||= {};
+  u.reviews[id] = { box, due: now + REVIEW_DAYS[Math.max(box, 1) - 1] * DAY_MS, at: now };
+  return box;
+};
+const shuffle = (list) => { const a = [...list]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const pick = (lang, v) => (v && typeof v === 'object' && !Array.isArray(v) && ('pl' in v || 'en' in v) ? (v[lang] || v.pl) : v);
 
 // Deterministic, non-destructive merge of a remote snapshot into a local one.
 // Rules (also stated in the PR): solved = union, higher XP per task wins; hints = max
@@ -96,9 +126,13 @@ function mergeData(local, remote) {
   const days = { ...(b.activity?.days || {}) };
   for (const [d, sec] of Object.entries(a.activity?.days || {})) days[d] = Math.max(Number(sec) || 0, Number(days[d]) || 0);
   const activity = { last: Math.max(a.activity?.last || 0, b.activity?.last || 0), days };
+  const reviews = { ...b.reviews };
+  for (const [id, r] of Object.entries(a.reviews || {})) {
+    if (!reviews[id] || (r?.at || 0) >= (reviews[id].at || 0)) reviews[id] = r;
+  }
   const skipped = [...new Set([...(a.skipped || []), ...(b.skipped || [])])];
   const tier = TIERS.includes(a.tier) && a.tier !== 'zero' ? a.tier : (TIERS.includes(b.tier) ? b.tier : a.tier || 'zero');
-  return { solved, hints, notes, activity, skipped, tier, onboarded: !!(a.onboarded || b.onboarded) };
+  return { solved, hints, notes, activity, skipped, reviews, tier, onboarded: !!(a.onboarded || b.onboarded) };
 }
 
 // One signed-in user's progress, in memory and cached on disk. Mutating methods write
@@ -127,6 +161,7 @@ class Progress {
       notes: d.notes && typeof d.notes === 'object' ? d.notes : {},
       activity: d.activity && typeof d.activity === 'object' ? d.activity : { last: 0, days: {} },
       skipped: Array.isArray(d.skipped) ? d.skipped : [],
+      reviews: d.reviews && typeof d.reviews === 'object' ? d.reviews : {},
     };
     this.updatedAt = updatedAt || 0;
     this.queued = !!queued;
@@ -175,7 +210,7 @@ class Progress {
   snapshot() {
     const u = this.user;
     if (!u) return null;
-    return { solved: u.solved, hints: u.hints, notes: u.notes, activity: u.activity, skipped: u.skipped, tier: u.tier, onboarded: !!u.onboarded };
+    return { solved: u.solved, hints: u.hints, notes: u.notes, activity: u.activity, skipped: u.skipped, reviews: u.reviews, tier: u.tier, onboarded: !!u.onboarded };
   }
 
   // Loads a progress backup into the signed-in account; removes nothing.
@@ -239,7 +274,7 @@ class Progress {
     return {
       name: u.name, xp, streak: streak(u), week: week(u), tier: u.tier || 'zero',
       rank: rankOf(xp), rankXp: RANKS[rankOf(xp)], onboarded: !!u.onboarded, stats: stats(u), skipped: u.skipped || [],
-      notes: liveNotes(u.notes),
+      notes: liveNotes(u.notes), reviewDue: reviewDue(u).length,
       badges: badges.earned(u, { rooms: ROOMS, paths: MAP_PATHS, streak: streak(u), xp }),
       next: next > 0 ? { xp: RANKS[next], rank: next } : null,
       solved: Object.keys(u.solved).filter((id) => TASKS.has(id)),
@@ -290,6 +325,54 @@ class Progress {
     u.solved[id] = { xp, at: Date.now() };
     this.activity(); // stamps, queues and caches
     return { ok: true, xp };
+  }
+
+  // Today's review: up to REVIEW_BATCH solved tasks that are due, without answers.
+  review(lang = 'pl') {
+    const u = this.user;
+    const ids = u ? reviewDue(u) : [];
+    return { due: ids.length, items: ids.slice(0, REVIEW_BATCH).map((id) => {
+      const b = BANK_BY_ID.get(id);
+      if (b) return { id, room: pick(lang, ROOMS.get(b.room).title), question: pick(lang, b.q), options: shuffle([pick(lang, b.ok), ...pick(lang, b.bad)]) };
+      const t = TASKS.get(id);
+      return { id, room: pick(lang, t.room.title), question: pick(lang, t.question) };
+    }) };
+  }
+
+  // A review answer. A typed task: a wrong answer changes nothing, a right one moves it to the next box.
+  // A bank question (a choice): a wrong pick is a miss, it shows the right answer and goes back to the first box.
+  reviewAnswer(id, text, lang = 'pl') {
+    const u = this.user, b = BANK_BY_ID.get(id);
+    if (b) {
+      if (!u || roomDoneAt(u, b.room) === null) return { ok: false };
+      const right = [b.ok.pl, b.ok.en].includes(String(text));
+      const box = schedule(u, id, right);
+      this.activity();
+      return right ? { ok: true, box, why: pick(lang, b.why) } : { ok: false, miss: true, answer: pick(lang, b.ok), why: pick(lang, b.why) };
+    }
+    const task = TASKS.get(id);
+    if (!u || !task || !u.solved[id] || !reviewable(task)) return { ok: false };
+    const given = String(text).trim().toLowerCase();
+    if (!task.answers.some((a) => a.trim().toLowerCase() === given)) return { ok: false };
+    const box = schedule(u, id, true);
+    this.activity();
+    return { ok: true, box, why: pick(lang, task.why) };
+  }
+
+  // “I don't remember”: shows the answer of a task that is already solved and sends it back to the first box.
+  reviewShow(id, lang = 'pl') {
+    const u = this.user, b = BANK_BY_ID.get(id);
+    if (b) {
+      if (!u || roomDoneAt(u, b.room) === null) return { ok: false };
+      schedule(u, id, false);
+      this.activity();
+      return { ok: true, answer: pick(lang, b.ok), why: pick(lang, b.why) };
+    }
+    const task = TASKS.get(id);
+    if (!u || !task || !u.solved[id] || !reviewable(task)) return { ok: false };
+    schedule(u, id, false);
+    this.activity();
+    return { ok: true, answer: task.answers[0], why: pick(lang, task.why) };
   }
 
   // The public leaderboard summary for this user: nick, XP, number of tasks and streak.

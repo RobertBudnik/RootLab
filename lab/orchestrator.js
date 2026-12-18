@@ -299,6 +299,7 @@ class Lab extends EventEmitter {
     const targetIp = await this.verify();
     await this.shell(lab('attacker'), 'touch ~/.hushlogin'); // no English banner in the terminal
     await this.attackerTools();
+    await this.targetTools().catch((e) => this.log(this.m('toolsFail', e.message))); // only the room about patching needs it
     await this.nmapHint('target');
     const prev = this.readSession();
     const session = prev?.expiresAt > Date.now() ? { ...prev, targetIp } : { startedAt: Date.now(), expiresAt: Date.now() + this.sessionMs, targetIp };
@@ -313,9 +314,22 @@ class Lab extends EventEmitter {
   // a rebuild of the image with Kali tools (several GB).
   async attackerTools() {
     const name = lab('attacker');
-    await this.limactl(['copy', path.join(this.scenarioDir, 'raport-testu.py'), `${name}:/tmp/raport-testu.py`], { quiet: true });
-    await this.shell(name, 'sudo install -m 755 /tmp/raport-testu.py /usr/local/bin/raport-testu && rm -f /tmp/raport-testu.py'
+    const tools = ['raport-testu', 'lata-testu'];
+    for (const f of tools) await this.limactl(['copy', path.join(this.scenarioDir, `${f}.py`), `${name}:/tmp/${f}.py`], { quiet: true });
+    await this.shell(name, tools.map((f) => `sudo install -m 755 /tmp/${f}.py /usr/local/bin/${f} && rm -f /tmp/${f}.py`).join(' && ')
       + ' && mkdir -p ~/raport && raport-testu --szablon > ~/raport/szablon.md');
+  }
+
+  // The learner's own copy of the shop (port 8001) for the room about patching a hole. Copied at every start without
+  // touching the base. An existing copy is kept, so restarting the lab does not erase the learner's patch.
+  async targetTools() {
+    const name = lab('target');
+    for (const f of ['sklep-kursanta.py', 'sklep-start.sh']) await this.limactl(['copy', path.join(this.scenarioDir, f), `${name}:/tmp/${f}`], { quiet: true });
+    await this.shell(name, 'sudo install -m 755 /tmp/sklep-start.sh /usr/local/bin/sklep-start'
+      + ' && sudo install -d -o kursant -g kursant /home/kursant/sklep'
+      + ' && { sudo test -e /home/kursant/sklep/sklep.py || sudo install -m 644 -o kursant -g kursant /tmp/sklep-kursanta.py /home/kursant/sklep/sklep.py; }'
+      + ' && rm -f /tmp/sklep-kursanta.py /tmp/sklep-start.sh'
+      + ' && sudo -u kursant -H sklep-start >/dev/null');
   }
 
   // The target and SOC do not have nmap. A learner who stays there after SSH gets a hint where to scan,

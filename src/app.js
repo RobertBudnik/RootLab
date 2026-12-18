@@ -228,11 +228,14 @@ function showLearn() {
         <div class="small">${x.roomOf(np.rooms.findIndex((r) => r.id === next.id) + 1, np.rooms.length)} · ${esc(np.title)}</div></div>
         <button class="btn" data-room="${next.id}">${d ? x.continue : x.go}${icon('arrow-right', 14)}</button></div>`;
     })() : `<div class="card">${x.allDone}</div>`}
+    ${profile.reviewDue ? `<div class="banner"><div><div class="caps">${x.review.caps}</div><h2>${x.review.due(profile.reviewDue)}</h2>
+      <div class="small">${x.review.sub}</div></div><button class="btn" id="review">${x.review.start}${icon('arrow-right', 14)}</button></div>` : ''}
     ${quickStats()}
     <div class="searchrow"><div class="search">${icon('magnifier', 16)}<input class="fi" id="search" type="search" placeholder="${x.searchPh}" value="${esc(filter.q)}" autocomplete="off" spellcheck="false"></div>
       <div class="pills">${['all', 'todo', 'done', 'notes'].map((m) => `<button type="button" class="pill" data-mode="${m}">${x.modes[m]}</button>`).join('')}</div></div>
     <section class="group"><h2>${x.roadmap}</h2>${note()}<div id="roadmap"></div></section>
     <p class="mut small">${x.keysHint}</p>`);
+  const rb = $('#review'); if (rb) rb.onclick = showReview;
   $('#search').oninput = (e) => { filter.q = e.target.value; refreshSearch(); };
   $$('[data-mode]').forEach((b) => { b.onclick = () => { filter.mode = b.dataset.mode; refreshSearch(); }; });
   refreshSearch();
@@ -313,6 +316,56 @@ function question(q, n, fill) {
     ${q.hints.map((h, i) => `<div class="hint">${q.hintCount > 1 ? `<b>${x.hintNames[i]}</b>` : ''}${code(fill(esc(h)))}</div>`).join('')}
     ${q.hintCount > 1 && q.nextXp !== null ? `<button type="button" class="link hintbtn">${x.hintMore(q.hints.length + 1, q.hintCount, q.nextXp === q.xp ? null : q.nextXp)}</button>` : ''}`}
   </div>`;
+}
+
+// Daily review: a few solved tasks that are due. The answers are checked in the main process.
+async function showReview() {
+  const x = t().review, { items } = await lab.review();
+  let i = 0, right = 0;
+  const finish = () => {
+    page('review', `${head(x.title, '')}<div class="card">${esc(items.length ? x.done(right, items.length) : x.none)}</div>
+      <p><button class="btn" id="rback">${x.back}</button></p>`);
+    $('#rback').onclick = showLearn;
+  };
+  const ask = (shown) => {
+    if (i >= items.length) return finish();
+    const q = items[i];
+    page('review', `${head(x.title, x.progress(i + 1, items.length))}<div class="q" data-task="${q.id}">
+      <p class="story mut small">${esc(q.room)}</p><div class="qtext">${code(esc(q.question))}</div>
+      ${shown ? `<div class="${shown.ok ? 'good' : 'err'}">${shown.ok ? `${icon('checkmark', 14)}${x.right}` : `${x.answerWas} ${code(esc(shown.answer))}`}</div>
+        ${shown.why ? `<div class="why"><b>${t().whyTitle}</b> ${code(esc(shown.why))}</div>` : ''}<p><button class="btn" id="rnext">${x.next}</button></p>`
+      : q.options ? `<div class="opts">${q.options.map((o, n) => `<button type="button" class="opt" data-o="${n}">${code(esc(o))}</button>`).join('')}</div>
+        <p><button type="button" class="ghost" id="rshow">${x.show}</button></p>`
+      : `<form><input class="fi" placeholder="${t().yourAnswer}" autocomplete="off" spellcheck="false"><button class="btn">${t().check}</button>
+        <button type="button" class="ghost" id="rshow">${x.show}</button></form><div class="err"></div>`}</div>`);
+    const card = $('#page .q');
+    if (shown) { const n = $('#rnext'); n.onclick = () => { i++; ask(); }; n.focus(); return; }
+    $('#rshow').onclick = async () => { const res = await lab.reviewShow(q.id); apply(res); ask({ ok: false, answer: res.answer, why: res.why }); };
+    if (q.options) {
+      // A wrong pick is a miss: the right answer is shown and the question comes back tomorrow.
+      $$('#page .opt').forEach((b) => {
+        b.onclick = async () => {
+          const res = await lab.reviewAnswer(q.id, q.options[b.dataset.o]);
+          apply(res);
+          if (res.ok) right++;
+          ask(res.ok ? { ok: true, why: res.why } : { ok: false, answer: res.answer, why: res.why });
+        };
+      });
+      return;
+    }
+    const input = card.querySelector('input'); input.focus();
+    card.querySelector('form').onsubmit = async (e) => {
+      e.preventDefault();
+      const res = await lab.reviewAnswer(q.id, input.value);
+      if (!res.ok) {
+        card.querySelector('.err').textContent = t().wrong;
+        card.classList.remove('shake'); void card.offsetWidth; card.classList.add('shake');
+        return;
+      }
+      apply(res); right++; ask({ ok: true, why: res.why });
+    };
+  };
+  ask();
 }
 
 // SOC rooms need a third machine: a button, and the first time also information about the build.
@@ -692,7 +745,7 @@ document.addEventListener('keydown', (e) => {
   if (typing) { el.blur(); return; }
   if (view === 'room') { const p = pathOf(roomId); if (p) showPath(p.id); else showLearn(); }
   else if (view === 'stats') showProfile();
-  else if (view === 'path' || view === 'placement') showLearn();
+  else if (view === 'path' || view === 'placement' || view === 'review') showLearn();
 });
 $$('#side nav button').forEach((b) => { b.onclick = () => VIEWS[b.dataset.view](); });
 $('#avatar').onclick = showProfile;

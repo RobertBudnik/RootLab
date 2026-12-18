@@ -209,6 +209,9 @@ module.exports = function registerLab() {
 
   ipcMain.handle('user:hint', (_e, id) => { store.hint(id); syncSoon(); return account(); });
   ipcMain.handle('user:answer', (_e, id, text) => { const r = store.answer(id, text); if (store.dirty) syncSoon(); return { ...r, ...account() }; });
+  ipcMain.handle('review:get', () => store.review(settings.data.lang));
+  ipcMain.handle('review:answer', (_e, id, text) => { const r = store.reviewAnswer(id, text, settings.data.lang); if (store.dirty) syncSoon(); return { ...r, ...account() }; });
+  ipcMain.handle('review:show', (_e, id) => { const r = store.reviewShow(id, settings.data.lang); if (store.dirty) syncSoon(); return { ...r, ...account() }; });
   ipcMain.handle('user:leaderboard', async () => ({ global: await globalView() }));
   ipcMain.on('user:activity', () => { if (lab.phase === 'running') { store.activity(); syncSoon(); } });
   ipcMain.handle('user:password', async (_e, oldPass, newPass) => {

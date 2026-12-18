@@ -184,6 +184,95 @@ endpoint('postep.odpowiedz-i-xp', () => withProgress((s) => {
   assert(r.ok && r.xp > 0, 'dobra odpowiedź powinna dać XP');
   assert.strictEqual(s.answer(t.id, t.answers[0]).xp, 0, 'drugie rozwiązanie: 0 XP');
 }));
+endpoint('tresc.lata-sqli-zgodna-z-plikami', () => {
+  const dir = path.join(__dirname, '..', 'lab', 'scenarios', 'poligon');
+  const shop = fs.readFileSync(path.join(dir, 'sklep-kursanta.py'), 'utf8');
+  const select = shop.split('\n').map((l, i) => [l, i + 1]).filter(([l]) => l.includes('SELECT'));
+  assert.strictEqual(select.length, 1, 'sklep-kursanta.py: dokładnie jedno SELECT');
+  assert.deepStrictEqual(TASKS.get('lata-sqli.gdzie').answers, [String(select[0][1])], 'numer linii z SELECT zgadza się z odpowiedzią');
+  assert(shop.includes(TASKS.get('lata-sqli.atak').answers[0]), 'flaga ataku jest w kopii sklepu');
+  assert(fs.readFileSync(path.join(dir, 'lata-testu.py'), 'utf8').includes(TASKS.get('lata-sqli.lata').answers[0]), 'flaga łaty jest w lata-testu');
+  // The new files are copied at every start. If a template included them, the base fingerprint would change and force a rebuild.
+  for (const role of ['attacker', 'target', 'soc']) {
+    const yaml = fs.readFileSync(path.join(dir, `${role}.yaml`), 'utf8');
+    for (const f of ['sklep-kursanta.py', 'sklep-start.sh', 'lata-testu.py']) assert(!yaml.includes(f), `${role}.yaml nie może wskazywać ${f}`);
+  }
+});
+endpoint('postep.powtorki-lista', () => {
+  const { REVIEW_IDS } = require('../lab/content');
+  for (const id of REVIEW_IDS) assert(TASKS.has(id), `${id}: powtórka wskazuje na nieistniejące zadanie`);
+  for (const id of REVIEW_IDS) assert(!TASKS.get(id).answers.some((a) => /^PA\{/i.test(a)), `${id}: flaga z labu nie może być powtórką`);
+  assert(REVIEW_IDS.size >= 20, 'powtórek powinno być dość na codzienną sesję');
+});
+endpoint('postep.powtorki', () => withProgress((s) => {
+  const flag = (x) => x.answers.some((a) => /^PA\{/i.test(a));
+  const t = tasks.find((x) => TASKS.get(x.id).review), f = tasks.find(flag), other = tasks.find((x) => TASKS.get(x.id).review && x.id !== t.id);
+  assert.strictEqual(s.reviewAnswer(tasks.find((x) => !TASKS.get(x.id).review && !flag(x)).id, 'x').ok, false, 'zadanie z labu nie ma powtórki');
+  assert.strictEqual(s.review('pl').due, 0, 'bez rozwiązanych zadań nie ma powtórek');
+  s.answer(t.id, t.answers[0]); s.answer(f.id, f.answers[0]);
+  assert.strictEqual(s.review('pl').due, 0, 'świeżo rozwiązane zadanie jeszcze nie wraca');
+  for (const id of [t.id, f.id]) s.user.solved[id].at -= 2 * 86400000;
+  const r = s.review('pl');
+  assert.deepStrictEqual(r.items.map((i) => i.id), [t.id], 'wraca zadanie z wiedzą, flaga z labu nie');
+  assert(!('answers' in r.items[0]) && !('answer' in r.items[0]), 'powtórka nie może zawierać odpowiedzi');
+  assert.strictEqual(s.profile().reviewDue, 1, 'profil liczy powtórki');
+  assert.strictEqual(s.reviewAnswer(t.id, 'zupełnie-zła-odpowiedź').ok, false, 'zła odpowiedź: ok=false');
+  assert.strictEqual(s.review('pl').due, 1, 'zła odpowiedź niczego nie zmienia');
+  assert.strictEqual(s.reviewAnswer(other.id, other.answers[0]).ok, false, 'nierozwiązane zadanie nie ma powtórki');
+  assert.strictEqual(s.reviewAnswer(f.id, f.answers[0]).ok, false, 'flaga z labu nie ma powtórki');
+  assert.strictEqual(s.reviewAnswer(t.id, t.answers[0]).box, 1, 'dobra odpowiedź: pierwsze pudełko');
+  assert.strictEqual(s.review('pl').due, 0, 'po dobrej odpowiedzi zadanie znika na dziś');
+  s.user.reviews[t.id].due = 0;
+  assert.strictEqual(s.reviewAnswer(t.id, t.answers[0]).box, 2, 'druga dobra odpowiedź: drugie pudełko');
+  assert(Math.abs(s.user.reviews[t.id].due - Date.now() - 3 * 86400000) < 60000, 'drugie pudełko: za 3 dni');
+  s.user.reviews[t.id].due = 0;
+  const shown = s.reviewShow(t.id);
+  assert.strictEqual(shown.answer, t.answers[0], 'pokazanie odpowiedzi zadania, które jest rozwiązane');
+  assert.strictEqual(s.user.reviews[t.id].box, 0, 'pokazanie odpowiedzi cofa do pierwszego pudełka');
+  assert.strictEqual(s.reviewShow(other.id).ok, false, 'nie pokazuje odpowiedzi nierozwiązanego zadania');
+  const m = mergeData({ reviews: { a: { box: 1, due: 1, at: 1 } } }, { reviews: { a: { box: 2, due: 2, at: 2 }, b: { box: 1, due: 1, at: 1 } } });
+  assert.strictEqual(m.reviews.a.box, 2, 'scalanie: nowszy wpis wygrywa');
+  assert(m.reviews.b, 'scalanie: wpis z drugiej strony zostaje');
+}));
+endpoint('tresc.bank-powtorek', () => {
+  const { BANK } = require('../lab/review-bank');
+  const rooms = new Set(PATHS.flatMap((p) => p.rooms.map((r) => r.id)));
+  const seen = new Set();
+  assert(BANK.length >= 40, 'bank powinien mieć co najmniej 40 pytań');
+  for (const b of BANK) {
+    assert(!seen.has(b.id), `${b.id}: powtórzone id`); seen.add(b.id);
+    assert(rooms.has(b.room), `${b.id}: pokój ${b.room} nie istnieje`);
+    for (const lang of ['pl', 'en']) {
+      assert(b.q[lang] && b.ok[lang] && b.why[lang], `${b.id} (${lang}): brak tekstu`);
+      assert.strictEqual(b.bad[lang].length, 3, `${b.id} (${lang}): potrzeba trzech złych odpowiedzi`);
+      assert.strictEqual(new Set([b.ok[lang], ...b.bad[lang]].map((x) => x.toLowerCase())).size, 4, `${b.id} (${lang}): powtórzona opcja`);
+    }
+  }
+});
+endpoint('postep.powtorki-wybor', () => withProgress((s) => {
+  const { BANK } = require('../lab/review-bank');
+  const room = PATHS.flatMap((p) => p.rooms).find((r) => r.id === 'ftp'), b = BANK.find((x) => x.room === 'ftp');
+  const find = () => s.review('pl').items.find((i) => i.id === b.id);
+  room.tasks.slice(0, -1).forEach((t) => s.answer(t.id, [t.answers].flat()[0]));
+  assert.strictEqual(s.reviewAnswer(b.id, b.ok.pl).ok, false, 'pytanie z nieukończonego pokoju nie ma powtórki');
+  s.answer(room.tasks.at(-1).id, [room.tasks.at(-1).answers].flat()[0]);
+  for (const t of room.tasks) s.user.solved[t.id].at -= 2 * 86400000;
+  const item = find();
+  assert(item, 'po ukończeniu pokoju pytanie wraca po dniu');
+  assert.strictEqual(item.options.length, 4, 'cztery opcje');
+  assert(item.options.includes(b.ok.pl), 'wśród opcji jest dobra odpowiedź');
+  assert(!('ok' in item) && !('answer' in item) && !('why' in item), 'pytanie nie wskazuje dobrej odpowiedzi');
+  const miss = s.reviewAnswer(b.id, b.bad.pl[0]);
+  assert(!miss.ok && miss.miss && miss.answer === b.ok.pl, 'zły wybór to pudło i pokazuje dobrą odpowiedź');
+  assert.strictEqual(s.user.reviews[b.id].box, 0, 'pudło cofa do pierwszego pudełka');
+  assert(!find(), 'po pudle pytanie wraca dopiero jutro');
+  s.user.reviews[b.id].due = 0;
+  assert.strictEqual(s.reviewAnswer(b.id, b.ok.en).box, 1, 'dobra odpowiedź (też po angielsku): pierwsze pudełko');
+  s.user.reviews[b.id].due = 0;
+  assert.strictEqual(s.reviewShow(b.id).answer, b.ok.pl, 'pokazanie odpowiedzi');
+  assert.strictEqual(s.reviewAnswer('b.nieistnieje', 'x').ok, false, 'nieznane pytanie');
+  assert(s.profile().reviewDue >= 0, 'profil liczy powtórki');
+}));
 endpoint('postep.podpowiedzi-obnizaja-xp', () => withProgress((s) => {
   const q = tasks.find((x) => x.hints.length === 3);
   const full = { 1: 10, 2: 20, 3: 30 }[TASKS.get(q.id).room.level];
