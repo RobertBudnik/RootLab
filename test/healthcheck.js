@@ -247,6 +247,23 @@ endpoint('bezpieczenstwo.token-szyfrowany', () => {
   fs.writeFileSync(path.join(dir, 'sesja.json'), JSON.stringify({ refresh: 'stary', id: 'u1' }));
   assert.strictEqual(new Auth({ url: 'https://x.example', key: 'k'.repeat(30), dir, safe }).saved.refresh, 'stary', 'stary plik jawny nadal działa');
 });
+endpoint('auth.rejestracja-bez-kodu', async () => {
+  const { Auth } = require('../lab/auth');
+  const reply = (status, body) => ({ ok: status < 400, status, text: async () => JSON.stringify(body) });
+  const make = (routes) => new Auth({ url: 'https://x.example', key: 'k'.repeat(30), dir: tmp(), fetchImpl: async (u) => routes(u) });
+  const session = { access_token: 'a', refresh_token: 'r', expires_in: 3600, user: { id: 'u1', email: 'a@b.c', user_metadata: { nick: 'ala' } } };
+  // Potwierdzanie wyłączone: rejestracja od razu daje sesję.
+  assert.strictEqual((await make(() => reply(200, session)).signUp('a@b.c', 'x', 'ala', 'zero')).user.id, 'u1');
+  // Rejestracja bez sesji, ale logowanie działa (potwierdzanie wyłączone po stronie serwera).
+  const off = make((u) => (u.includes('/signup') ? reply(200, { id: 'u1' }) : reply(200, session)));
+  assert.strictEqual((await off.signUp('a@b.c', 'x', 'ala', 'zero')).user.id, 'u1');
+  // Potwierdzanie włączone: serwer odmawia logowania, więc zostaje ekran z kodem.
+  const on = make((u) => (u.includes('/signup') ? reply(200, { id: 'u1' }) : reply(400, { error_code: 'email_not_confirmed', msg: 'Email not confirmed' })));
+  assert.deepStrictEqual(await on.signUp('a@b.c', 'x', 'ala', 'zero'), { verify: true });
+  // Inny błąd nie jest ukrywany.
+  const bad = make((u) => (u.includes('/signup') ? reply(200, { id: 'u1' }) : reply(400, { error_code: 'invalid_credentials', msg: 'Invalid login' })));
+  await assert.rejects(() => bad.signUp('a@b.c', 'x', 'ala', 'zero'), /Invalid login/);
+});
 endpoint('bezpieczenstwo.konfiguracja-okna', () => {
   const root = path.join(__dirname, '..');
   const csp = fs.readFileSync(path.join(root, 'src', 'index.html'), 'utf8').match(/Content-Security-Policy" content="([^"]+)"/)[1];
@@ -423,9 +440,11 @@ endpoint('ipc.akcje-uzytkownika', () => {
 const run = checks.filter((c) => c.name.startsWith(only));
 let failed = 0;
 console.log(`RootLab: ${run.length} testów poprawności\n`);
-for (const c of run) {
-  try { c.fn(); console.log(`  OK   ${c.name}`); }
-  catch (e) { failed++; console.log(`  BŁĄD ${c.name}\n       ${e.message}`); }
-}
-console.log(`\n${run.length - failed}/${run.length} przeszło`);
-process.exit(failed ? 1 : 0);
+(async () => {
+  for (const c of run) {
+    try { await c.fn(); console.log(`  OK   ${c.name}`); }
+    catch (e) { failed++; console.log(`  BŁĄD ${c.name}\n       ${e.message}`); }
+  }
+  console.log(`\n${run.length - failed}/${run.length} przeszło`);
+  process.exit(failed ? 1 : 0);
+})();
