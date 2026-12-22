@@ -193,8 +193,8 @@ window.LabPane = (() => {
         : `<ol class="steps">${l.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>`;
       $('#labstart').disabled = !pre.ok;
     }
-    $('#termfind').placeholder = l.find;
-    $('#termprev').title = l.prev; $('#termnext').title = l.next; $('#termclose').title = l.closeFind;
+    $('#termfind').placeholder = l.find; $('#termfind').setAttribute('aria-label', l.find);
+    for (const [id, s] of [['prev', l.prev], ['next', l.next], ['close', l.closeFind]]) { $(`#term${id}`).title = s; $(`#term${id}`).setAttribute('aria-label', s); }
     $('#lablog').hidden = running;
     $('#xterm').hidden = !running;
     $('#termtabs').hidden = !running;

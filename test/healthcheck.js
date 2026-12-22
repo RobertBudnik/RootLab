@@ -289,6 +289,19 @@ endpoint('chmura.zapis-bez-kolumny-reviews', async () => {
   c.call = async () => { throw new Error('inny błąd'); };
   await assert.rejects(() => c.saveProgress('t', 'u1', {}), /inny błąd/);
 });
+endpoint('teksty.bez-martwych', () => {
+  const fs = require('fs'), path = require('path'), vm = require('vm');
+  const read = (f) => fs.readFileSync(path.join(__dirname, '..', 'src', f), 'utf8');
+  const code = ['app.js', 'labpane.js', 'index.html'].map(read).join('\n');
+  // Both languages are plain objects in i18n.js; keys of `errors` come from the main process, so they are skipped.
+  const box = { window: {} };
+  vm.createContext(box);
+  const name = read('i18n.js').match(/(\w+)\s*=\s*\{\s*pl: \{/)[1];
+  const texts = vm.runInContext(`${read('i18n.js')}\n;(typeof ${name} === 'undefined' ? window.${name} : ${name})`, box);
+  assert.deepStrictEqual(Object.keys(texts.pl).sort(), Object.keys(texts.en).sort(), 'PL i EN mają te same klucze');
+  const dead = Object.keys(texts.pl).filter((k) => !new RegExp(`\\b${k}\\b`).test(code));
+  assert(!dead.length, `nieużywane teksty: ${dead.join(', ')}`);
+});
 endpoint('odpowiedzi.wyrozumiale-sprawdzanie', () => {
   const { sameAnswer: same, TASKS } = require('../lab/store');
   for (const [g, a] of [['  PORT 22 ', '22'], ['22/tcp', '22'], ['1 056', '1056'], ['22.', '22'], ['–sn', '-sn'], ['"KowalskiWeb/1.3"', 'KowalskiWeb/1.3'], ['/backup/', '/backup'],
