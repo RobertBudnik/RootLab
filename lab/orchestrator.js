@@ -55,6 +55,7 @@ class Lab extends EventEmitter {
     this.job = null;
     this.timer = null;
     this.socJob = null;
+    this.step = null; // what is being built now: { key: 'lima' | role, at }
   }
 
   // Lima installed in the system comes first; otherwise the one downloaded by the app.
@@ -64,7 +65,8 @@ class Lab extends EventEmitter {
 
   log(line) { this.emit('log', line); }
   m(key, ...args) { const v = (MESSAGES[this.lang] || MESSAGES.pl)[key]; return typeof v === 'function' ? v(...args) : v; }
-  setPhase(p) { this.phase = p; this.emit('change'); }
+  setPhase(p) { this.phase = p; if (p !== 'building') this.step = null; this.emit('change'); }
+  setStep(key) { this.step = { key, at: Date.now() }; this.emit('change'); }
 
   run(cmd, args, { quiet = false, allowFail = false } = {}) {
     return new Promise((resolve, reject) => {
@@ -113,6 +115,7 @@ class Lab extends EventEmitter {
   }
 
   async installLima() {
+    this.setStep('lima');
     this.log(this.m('limaGet', LIMA_VERSION));
     const res = await fetch(LIMA_URL).catch(() => null);
     if (!res?.ok) throw new Error(this.m('limaFail'));
@@ -206,6 +209,7 @@ class Lab extends EventEmitter {
     await this.remove(lab(role)); // a copy of the old base
     if (inst) await this.remove(name); // unfinished or out of date: start from zero
     this.checkCancel();
+    if (this.phase === 'building') this.setStep(role);
     this.log(this.m('building', role));
     const t0 = Date.now();
     await this.limactl(['start', `--name=${name}`, '--timeout=45m', await this.template(role)]);

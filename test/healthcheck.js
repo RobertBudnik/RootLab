@@ -289,6 +289,33 @@ endpoint('chmura.zapis-bez-kolumny-reviews', async () => {
   c.call = async () => { throw new Error('inny błąd'); };
   await assert.rejects(() => c.saveProgress('t', 'u1', {}), /inny błąd/);
 });
+endpoint('postep.gosc-przechodzi-na-konto', () => {
+  const s = new Progress(tmp());
+  s.loadGuest(); assert(s.guest);
+  const [a, b] = rooms[0].tasks;
+  s.answer(a.id, [a.answers].flat()[0]); s.note(rooms[0].id, 'notatka');
+  assert(new Progress(path.dirname(s.file)).guest, 'gość przetrwał restart');
+  s.merge({ id: 'u1', nick: 'ola' }, { solved: { [b.id]: { xp: 10, at: 1 } }, tier: 'adv' });
+  assert(!s.guest); assert.strictEqual(s.user.id, 'u1'); assert.strictEqual(s.user.name, 'ola');
+  assert(s.user.solved[a.id] && s.user.solved[b.id], 'postępy gościa i konta razem');
+  assert.strictEqual(s.user.tier, 'adv'); assert(s.queued, 'połączone postępy czekają na wysłanie');
+  s.merge({ id: 'u2', nick: 'jan' }, null);
+  assert.deepStrictEqual(s.user.solved, {}, 'postępy jednego konta nie przechodzą na drugie');
+});
+endpoint('lab.zgoda-na-pobieranie', async () => {
+  assert.strictEqual(new Settings(tmp(), 'pl').data.labDownload, false, 'bez zgody nic się nie pobiera');
+  const ipc = fs.readFileSync(path.join(__dirname, '..', 'lab', 'ipc.js'), 'utf8');
+  assert(/if \(settings\.data\.labDownload && /.test(ipc), 'budowa w tle tylko po zgodzie');
+  const l = new Lab({ dataDir: tmp(), scenarioDir: path.join(__dirname, '..', 'lab', 'scenarios', 'poligon') });
+  const steps = []; l.on('change', () => { if (l.step && steps[steps.length - 1] !== l.step.key) steps.push(l.step.key); });
+  l.preflight = async () => ({ ok: true, built: false, limactl: null });
+  l.limaBin = () => '/x'; l.find = async () => null; l.remove = async () => {}; l.template = async () => 'x';
+  l.limactl = async () => ({ code: 0, stdout: '' }); l.shell = async () => ({ code: 0, stdout: '' });
+  l.installLima = async () => { l.setStep('lima'); };
+  await l.prepare();
+  const pane = fs.readFileSync(path.join(__dirname, '..', 'src', 'labpane.js'), 'utf8').match(/STEPS = \[([^\]]+)\]/)[1].match(/\w+/g);
+  assert.deepStrictEqual(steps, pane, 'panel pokazuje kroki w kolejności budowy'); assert.strictEqual(l.step, null, 'po budowie nie ma kroku');
+});
 endpoint('lab.ostrzezenia-przed-koncem', async () => {
   const l = new Lab({ dataDir: tmp(), scenarioDir: path.join(__dirname, '..', 'lab', 'scenarios', 'poligon') });
   const warns = []; let destroyed = 0;
@@ -484,6 +511,8 @@ endpoint('ipc.akcje-uzytkownika', () => {
     calls['user:onboarded'](ev);
     assert.deepStrictEqual(calls['user:note'](ev, rooms[0].id, 'x'), { ok: true });
     calls['placement:submit'](ev, {});
+    assert.strictEqual(calls['auth:guest'](ev).stage, 'login', 'tryb gościa nie nadpisuje postępów konta');
+    assert.strictEqual(calls['user:get'](ev).profile.name, 'test');
   } finally { process.env.HOME = home; }
 });
 

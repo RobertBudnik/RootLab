@@ -48,13 +48,13 @@ module.exports = function registerLab() {
   };
   reminder.start({ store, settings, Notification, onClick: showWindow });
   // The lab ends soon. The window has its own bar; the notification is for someone who is in another app.
-  lab.on('warn', (min) => {
+  const notify = ([title, body]) => {
     if (BrowserWindow.getFocusedWindow() || !Notification.isSupported()) return;
-    const [title, body] = lab.m('ending', min);
     const n = new Notification({ title, body });
     n.on('click', showWindow);
     n.show();
-  });
+  };
+  lab.on('warn', (min) => notify(lab.m('ending', min)));
   // Cloud: the signed-in user's private progress and their public leaderboard row.
   // Local-first: progress is read/written locally and queued; this layer pushes it up
   // and reconciles with the cloud when the connection is available.
@@ -85,7 +85,7 @@ module.exports = function registerLab() {
   // Background sync: updates the indicator, never throws. Used after local changes and on
   // the reconnect retry timer.
   const sync = () => inTurn(async () => {
-    if (!store.user || !cloud.configured) return;
+    if (!store.user || store.guest || !cloud.configured) return; // a guest's progress stays on this Mac
     emitSync('syncing');
     const before = JSON.stringify(store.snapshot());
     try {
@@ -102,6 +102,7 @@ module.exports = function registerLab() {
   // The global leaderboard, tied to the authenticated user and their nick. Needs a
   // connection (it shows other players); offline it reports so.
   const globalView = async () => {
+    if (store.guest) return { guest: true };
     if (!cloud.configured) return { configured: false };
     await sync(); // push our latest score first so "me" is current
     try {
@@ -142,11 +143,12 @@ module.exports = function registerLab() {
   });
   app.on('will-quit', closeSites);
 
-  const state = () => ({ phase: lab.phase, preparing: lab.preparing, socBusy: !!lab.socBusy, error: lab.error, session: lab.readSession(), log: logLines, sites: siteUrls() });
+  const state = () => ({ phase: lab.phase, preparing: lab.preparing, step: lab.step, socBusy: !!lab.socBusy, error: lab.error, session: lab.readSession(), log: logLines, sites: siteUrls() });
 
   // The whole screen payload for the window. profile is null when nobody is signed in.
+  const profile = () => (store.guest ? { ...store.profile(), name: settings.data.lang === 'en' ? 'Guest' : 'Gość', guest: true } : store.profile());
   const account = (extra = {}) => ({
-    profile: store.profile(), paths: store.content(settings.data.lang), unlockShare: UNLOCK_SHARE,
+    profile: profile(), paths: store.content(settings.data.lang), unlockShare: UNLOCK_SHARE,
     badgeDefs: badges.list(settings.data.lang), settings: settings.data, version: app.getVersion(),
     email: auth.user?.email || null, ...extra,
   });
@@ -157,21 +159,28 @@ module.exports = function registerLab() {
   // Decide the first screen. Local-first: a cached session plus a local progress cache
   // means we open straight into the app (works OFFLINE) and reconcile in the background.
   handle('auth:boot', async () => {
+    // A guest. With a saved session as well, the last sign-in was cut off: finish it below.
+    if (store.guest && !(auth.configured && auth.saved?.refresh)) return account({ stage: 'app', sync: 'idle' });
     if (!auth.configured) return account({ stage: 'unconfigured' });
-    if (auth.saved?.refresh && store.hasCache) {
+    if (auth.saved?.refresh && store.hasCache && !store.guest) {
       sync(); // background; the window follows the sync indicator
       return account({ stage: 'app', sync: 'syncing' });
     }
     // No local cache yet (brand-new install, or progress cache missing): needs a connection.
     try {
       const user = await inTurn(() => auth.restore());
-      if (!user) return account({ stage: 'login' });
+      if (!user) return account({ stage: store.guest ? 'app' : 'login' });
       await inTurn(() => loadProgress(user));
       return account({ stage: 'app' });
     } catch (e) {
       if (e instanceof Offline) return account({ stage: store.hasCache ? 'app' : 'offline', sync: 'offline' });
-      return account({ stage: 'login' });
+      return account({ stage: store.guest ? 'app' : 'login' });
     }
+  });
+  // Learning without an account. A later sign-up or sign-in takes this progress over (store.merge).
+  handle('auth:guest', () => {
+    if (!store.hasCache) store.loadGuest();
+    return account({ stage: store.guest ? 'app' : 'login', sync: 'idle' });
   });
   handle('auth:sync', async () => { await sync(); return { sync: syncState }; });
   handle('auth:signup', async (_e, email, pass, nick, tier) => {
@@ -296,6 +305,19 @@ module.exports = function registerLab() {
   });
   handle('lab:state', state);
   handle('lab:preflight', () => lab.preflight());
+  // Builds the machines. Only after the user agreed to the download; the choice is remembered, so an
+  // interrupted build goes on at the next start of the app.
+  const prepareLab = async () => {
+    await lab.prepare();
+    if ((await lab.preflight()).built) notify(lab.m('preparedNote'));
+  };
+  handle('lab:prepare', async () => {
+    settings.set({ labDownload: true });
+    logLines = [];
+    try { await prepareLab(); } catch (e) { send('lab:log', e.message); }
+    send('lab:change');
+    return state();
+  });
   handle('lab:start', async () => {
     logLines = [];
     try { await lab.start(); } catch (e) { send('lab:log', e.message); }
@@ -316,12 +338,14 @@ module.exports = function registerLab() {
   handle('lab:disk', () => lab.diskUsage().catch(() => null));
   handle('lab:removeAll', async () => {
     closeTerm();
+    settings.set({ labDownload: false }); // do not download everything again without asking
     try { await lab.removeAll(); } catch (e) { lab.error = e.message; }
     send('lab:change');
     return state();
   });
   handle('lab:destroy', async () => {
     closeTerm();
+    if (lab.preparing) settings.set({ labDownload: false }); // the user stopped the download
     try { await lab.destroy(); } catch (e) { lab.error = e.message; }
     send('lab:change');
     return state();
@@ -370,9 +394,9 @@ module.exports = function registerLab() {
       .catch((err) => dialog.showErrorBox(lab.m('cleanupFail'), err.message));
   });
 
-  // After the start: clean up after a crash, and on a new computer build the machines in the background.
+  // After the start: clean up after a crash, and go on with a build the user agreed to.
   lab.recover()
     .then(() => lab.preflight())
-    .then((pre) => { if (!process.env.ROOTLAB_NO_PREPARE && pre.ok && !(pre.built && pre.limactl) && lab.phase === 'idle') lab.prepare().catch(() => send('lab:change')); })
+    .then((pre) => { if (settings.data.labDownload && !process.env.ROOTLAB_NO_PREPARE && pre.ok && !(pre.built && pre.limactl) && lab.phase === 'idle') prepareLab().catch(() => send('lab:change')); })
     .catch((e) => { lab.error = e.message; send('lab:change'); });
 };

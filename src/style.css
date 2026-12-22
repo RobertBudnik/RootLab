@@ -85,6 +85,7 @@ pre code{background:none;padding:0;font:inherit}
 #authcard .btn{padding:12px;font-size:14.5px}
 .field{display:flex;flex-direction:column;gap:7px}.field label,.field .label{font-size:12.5px;font-weight:500;line-height:15px;color:var(--ink-secondary)}
 .fi.code{letter-spacing:8px;font-size:20px;text-align:center;font-variant-numeric:tabular-nums}
+.passbox{position:relative;display:block}.inline .passbox{flex:1 1 200px}.passbox .fi{padding-right:76px}.eye{position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:0;padding:6px 8px;font-size:12.5px;font-weight:500;color:var(--ink-secondary);border-radius:var(--r-control)}.eye:hover{color:var(--ink)}
 .pwrap{margin-top:7px;display:flex;flex-direction:column;gap:5px}
 .pwmeter{height:5px;border-radius:3px;background:var(--border);overflow:hidden}.pwmeter>span{display:block;height:100%;width:0;transition:width .2s,background .2s}
 .pwmeter[data-s="0"]>span{width:12%;background:var(--danger)}.pwmeter[data-s="1"]>span{width:33%;background:var(--danger)}
@@ -251,7 +252,7 @@ button.opt{width:100%;text-align:left;cursor:pointer;font-family:inherit}button.
 #labip code{background:none;padding:0;font-weight:400}
 #sitebar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:13px;background:var(--accent-tint);border-radius:var(--r-control);padding:10px 14px}#sitebar[hidden]{display:none}#sitebar button:disabled{opacity:.5}
 #labpane .card{padding:16px 20px}#laberr{display:flex;flex-direction:column;gap:8px}#laberr pre{margin:0;max-height:110px;overflow:auto;font-size:12px}#labproblem{color:var(--danger)}
-.steps{margin:0;padding-left:20px;line-height:1.9}.check{display:flex;gap:8px;align-items:center;margin-top:6px}.check.bad{color:var(--danger)}
+.steps{margin:0;padding-left:20px;line-height:1.9}.labcard{display:flex;align-items:center;gap:20px}.labcard p{margin:4px 0 0}#labsteps ol{list-style:none;margin:10px 0;padding:0;display:flex;flex-direction:column;gap:8px}#labsteps li{display:flex;align-items:center;gap:8px}#labsteps li.todo{color:var(--ink-secondary)}#labsteps li.now{font-weight:600}#labsteps li.now .icon{color:var(--accent)}.check{display:flex;gap:8px;align-items:center;margin-top:6px}.check.bad{color:var(--danger)}
 .labterm{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--term-bg);color:var(--term-ink);border-radius:var(--r-card);padding:20px 24px;overflow:hidden}
 [data-contrast="on"] .labterm{border:1px solid var(--term-line)}
 #xterm{flex:1;min-width:0;min-height:0;overflow:hidden}#xterm .tpane{height:100%}

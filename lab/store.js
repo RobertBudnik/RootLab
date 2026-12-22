@@ -104,6 +104,7 @@ const schedule = (u, id, right, now = Date.now()) => {
   return box;
 };
 const shuffle = (list) => { const a = [...list]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const GUEST = 'guest'; // the id of someone who learns without an account
 const pick = (lang, v) => (v && typeof v === 'object' && !Array.isArray(v) && ('pl' in v || 'en' in v) ? (v[lang] || v.pl) : v);
 
 // Deterministic, non-destructive merge of a remote snapshot into a local one.
@@ -167,6 +168,9 @@ class Progress {
     this.queued = !!queued;
   }
 
+  get guest() { return this.user?.id === GUEST; }
+  loadGuest() { this.load({ id: GUEST, nick: GUEST }, null); }
+
   get hasCache() { return !!this.user; }
   get cachedUser() { return this.user ? { id: this.user.id, nick: this.user.name } : null; }
 
@@ -192,9 +196,10 @@ class Progress {
   // Reconcile a cloud row into the in-memory user (same account). Marks the result as
   // queued so the merged state is pushed back up.
   merge(authUser, row) {
-    if (!this.user || this.user.id !== authUser.id) return this.load(authUser, row);
+    if (!this.user || (this.user.id !== authUser.id && !this.guest)) return this.load(authUser, row);
+    // A guest who signs in takes the progress along to the account.
     const merged = mergeData(this.snapshot(), row || {});
-    this.user = { id: this.user.id, name: authUser.nick || this.user.name, ...merged };
+    this.user = { id: authUser.id, name: authUser.nick || this.user.name, ...merged };
     this.updatedAt = Date.now();
     this.queued = true;
     this.dirty = true;
