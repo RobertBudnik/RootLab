@@ -296,7 +296,7 @@ class Progress {
     const next = RANKS.findIndex((min) => min > xp);
     return {
       name: u.name, xp, streak: streak(u), week: week(u), tier: u.tier || 'zero',
-      rank: rankOf(xp), rankXp: RANKS[rankOf(xp)], onboarded: !!u.onboarded, stats: stats(u), skipped: u.skipped || [],
+      rank: rankOf(xp), rankXp: RANKS[rankOf(xp)], rankSteps: RANKS, onboarded: !!u.onboarded, stats: stats(u), skipped: u.skipped || [],
       notes: liveNotes(u.notes), reviewDue: reviewDue(u).length,
       badges: badges.earned(u, { rooms: ROOMS, paths: MAP_PATHS, streak: streak(u), xp }),
       next: next > 0 ? { xp: RANKS[next], rank: next } : null,

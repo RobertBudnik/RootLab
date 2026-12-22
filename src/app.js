@@ -28,11 +28,17 @@ const bar = (n, all) => `<div class="bar"><i data-w="${pct(n, all)}"></i></div>`
 // A path is locked until a certain part of the tasks in the required path is done.
 const PATH_ICON = { podstawy: 'puzzle', pentester: 'swords', soc: 'shield', forensics: 'magnifier' };
 const pathIcon = (p) => PATH_ICON[p?.id] || 'compass';
-// Badges have identifiers in lab/badges.js; here they get a line icon.
-const BADGE_ICON = { flaga: 'flag', pokoj: 'door', piec: 'checkmark', dziesiec: 'trophy', czysto: 'compass', seria7: 'clock', seria30: 'clock', xp500: 'star', xp1000: 'star',
-  test: 'checkmark', sowa: 'moon', soc: 'shield', 'sciezka-podstawy': 'puzzle', 'sciezka-pentester': 'swords', 'sciezka-soc': 'shield', 'sciezka-forensics': 'magnifier' };
-const badgeIcon = (id) => BADGE_ICON[id] || 'flag';
+// The drawings from art.js: one for every module of a path (in the order of lab/map.js) and one for every badge.
+const MODULE_ART = { podstawy: ['linux', 'sieci', 'internet', 'klucze'], pentester: ['rozpoznanie', 'metasploit', 'aplikacje', 'hasla', 'uprawnienia', 'raport'],
+  soc: ['logi', 'wykrywanie', 'ruch', 'reagowanie'], forensics: ['webplus', 'szyfry', 'forensics'] };
+const moduleArt = (p, i) => MODULE_ART[p.id]?.[i] || 'linux';
+const moduleOf = (p, id) => p.modules.findIndex((m) => m.rooms.some((r) => r.id === id));
+const BADGE_ART = { pokoj: 'drzwi', czysto: 'krysztal', test: 'dyplom', sowa: 'noc', soc: 'wykrywanie', 'sciezka-podstawy': 'linux', 'sciezka-pentester': 'metasploit', 'sciezka-soc': 'reagowanie', 'sciezka-forensics': 'forensics' };
+const badgeArt = (id) => BADGE_ART[id] || id;
 const roomDone = (r) => done(r.tasks) === r.tasks.length;
+// Progress as one segment for every room or section; a started one is filled partly.
+const segs = (list, label) => `<span class="segs" role="img" aria-label="${esc(label)}">${list.map((r) => `<i style="--p:${pct(done(r.tasks), r.tasks.length)}%"></i>`).join('')}</span>`;
+const roomSegs = (list) => { const q = list.flatMap((r) => r.tasks); return segs(list, t().done(pct(done(q), q.length))); };
 const mark = (n, state = '', size = '') => `<span class="mark ${state} ${size}">${state === 'ok' ? icon('checkmark', size ? 14 : 16) : n}</span>`;
 const backLink = (label) => `<button class="link" id="back">${icon('arrow-left', 12)}${label}</button>`;
 const head = (title, sub, extra = '') => `<div class="head"><div class="grow"><h1>${title}</h1>${sub ? `<p>${sub}</p>` : ''}</div>${extra}</div>`;
@@ -52,21 +58,18 @@ function badgeToast(id) {
   const el = document.createElement('div');
   el.className = 'toast';
   el.setAttribute('role', 'status');
-  el.innerHTML = `<span class="iconwrap tint">${icon(badgeIcon(id), 20)}</span><span class="ltext"><span class="caps">${t().newBadge}</span><span class="t">${esc(b.name)}</span><span class="d">${esc(b.desc)}</span></span>`;
+  el.innerHTML = `${art(badgeArt(id), { size: 76 })}<span class="ltext"><span class="caps">${t().newBadge}</span><span class="t">${esc(b.name)}</span><span class="d">${esc(b.desc)}</span></span>`;
   document.body.appendChild(el);
   setTimeout(() => el.classList.add('out'), 4200);
   setTimeout(() => el.remove(), 4800);
 }
 
-// List of badges: earned ones first.
+// The collection of badges: the earned ones are lit.
 function badgesPanel() {
   const x = t(), got = new Set(profile.badges);
-  const list = [...badgeDefs].sort((a, b) => got.has(b.id) - got.has(a.id));
   return `<section class="group"><div class="between"><h2>${x.badgesTitle}</h2><span class="mut small">${got.size} / ${badgeDefs.length}</span></div>
-    <div class="rows">${list.map((b) => { const on = got.has(b.id); return `<div class="line ${on ? '' : 'off'}">
-      <span class="iconwrap ${on ? 'tint' : 'dim'}">${icon(badgeIcon(b.id), 20)}</span>
-      <span class="ltext"><span class="t">${esc(b.name)}</span><span class="d">${esc(b.desc)}</span></span>
-      <span class="side">${on ? x.badgeGot : x.badgeLocked}</span></div>`; }).join('')}</div></section>`;
+    <ul class="badges">${badgeDefs.map((b) => { const on = got.has(b.id); return `<li class="badge ${on ? 'on' : ''}">${art(badgeArt(b.id), { lit: on })}
+      <b>${esc(b.name)}</b><span class="mut small">${esc(b.desc)}</span><span class="sr">${on ? x.badgeGot : x.badgeLocked}</span></li>`; }).join('')}</ul></section>`;
 }
 
 function apply(data) {
@@ -86,6 +89,12 @@ function apply(data) {
   if (data.version) version = data.version;
 }
 
+// The drawing of the lab with labels: the addresses are known only when the lab works.
+function scene() {
+  const x = t(), tag = (cls, name, value, on) => `<span class="tagline ${cls} ${on ? 'on' : ''}"><i></i><b>${name}</b>${value ? `<span>${esc(value)}</span>` : ''}</span>`;
+  return `<div class="scene">${labScene({ soc: !!socIp })}${tag('you', x.youWord, '', true)}${tag('target', x.targetWord, authOpen ? '' : ip || x.sleeps, ip)}${tag('socbox', 'SOC', authOpen ? '' : socIp || x.sleeps, socIp)}</div>`;
+}
+
 // Texts of the elements that are fixed in index.html.
 function statics() {
   const x = t();
@@ -93,10 +102,12 @@ function statics() {
   $$('[data-t]').forEach((el) => { el.textContent = x[el.dataset.t]; });
   $('#ppreview').innerHTML = paths.map((p) => `<div class="pp"><span class="iconwrap">${icon(pathIcon(p), 18)}</span><span><b>${esc(p.title)}</b>
     <span class="mut small">${p.career ? esc(x.careers[p.career]) : x.rooms(p.rooms.length)}</span></span></div>`).join('');
+  $('#pscene').innerHTML = scene();
   const all = rooms().flatMap((r) => r.tasks);
   $('#counts').textContent = x.counts(paths.length, all.length);
   $$('#side nav button').forEach((b) => { b.querySelector('.navtext').textContent = b.title = x.nav[b.dataset.view]; });
   if (authOpen) renderAuth();
+  setSync(syncState);
   LabPane.render();
 }
 
@@ -169,51 +180,54 @@ function nextRoom() {
 }
 
 // The roadmap is a tree: the Fundamentals are the trunk and the career paths are the branches. Its nodes are
-// modules, or single rooms when the user searches or filters. A module gets its icon from its first room.
-const MODULE_ICON = { linux: 'terminal', siec: 'network', http: 'globe', krypto: 'key', nmap: 'magnifier', msf: 'puzzle', john: 'lock', sudo: 'stairs', raport: 'note',
-  'logi-linux': 'note', 'wykryj-skan': 'alert', ruch: 'network', incydent: 'shield', ssrf: 'globe', 'os-czasu': 'clock' };
-function ring(n, all) {
-  const p = pct(n, all);
-  return `<span class="ring"><svg viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="16"/>${p ? `<circle class="on" cx="18" cy="18" r="16" pathLength="100" stroke-dasharray="${p} 100"/>` : ''}</svg>${p === 100 ? icon('checkmark', 14) : `<span>${p}%</span>`}</span>`;
+// modules, or single rooms when the user searches or filters. The trunk has big cards with a drawing, the branches small ones.
+const finishedBefore = new Map(); // which modules were finished the last time the map was drawn: a new one lights up
+function node({ attr, drawing, title, meta, list, big, here, off, soon, fresh }) {
+  const full = list.length > 0 && list.every(roomDone), lit = !off && (full || !!here);
+  const inner = `${art(drawing, { lit: lit && !fresh, size: big ? 144 : 72, cls: fresh ? 'lighting' : '' })}
+    <span class="ntext"><span class="t">${esc(title)}${full ? icon('checkmark', 14) : ''}</span><span class="d">${meta}</span></span>${list.length ? roomSegs(list) : ''}`;
+  const cls = `node ${big ? 'big' : 'mini'} ${here ? 'here' : ''} ${off || soon ? 'off' : ''}`;
+  return `<li class="${!off && (full || here) ? 'way' : ''}">${soon ? `<div class="${cls}">${inner}</div>` : `<button class="${cls}" ${attr}>${inner}</button>`}</li>`;
 }
-function node({ attr, ico, title, meta, n, all, here, off, soon }) {
-  const x = t(), inner = `<span class="nicon">${icon(ico, 22)}</span><span class="ntext"><span class="t">${esc(title)}</span><span class="d">${meta}</span></span>${soon ? '' : ring(n, all)}`;
-  return `<li class="${here ? 'here' : ''}">${here ? `<span class="heretab">${x.youAreHere}</span>` : ''}${soon ? `<div class="node off">${inner}</div>` : `<button class="node ${off ? 'off' : ''}" ${attr}>${inner}</button>`}</li>`;
+function moduleMeta(m, here) {
+  const x = t(), real = m.rooms.filter((r) => !r.soon), soon = m.rooms.length - real.length, n = real.filter(roomDone).length;
+  if (!real.length) return x.soonTag;
+  return [here ? x.youAreHere : '', here || (n && n < real.length) ? x.roomsOf(n, real.length) : x.rooms(real.length), soon ? x.soonCount(soon) : ''].filter(Boolean).join(' · ');
 }
 function moduleNodes(p, next, here) {
-  const x = t(), lock = locked(p);
+  const lock = locked(p);
   return p.modules.map((m, i) => {
-    const real = m.rooms.filter((r) => !r.soon), soon = m.rooms.length - real.length;
-    return node({ attr: `data-path="${p.id}" data-module="${i}"`, ico: lock ? 'lock' : MODULE_ICON[m.rooms[0].id] || pathIcon(p), title: m.title, soon: !real.length, off: lock,
-      meta: !real.length ? x.soonTag : `${x.rooms(real.length)}${soon ? ` · ${x.soonCount(soon)}` : ''}`,
-      n: done(real.flatMap((r) => r.tasks)), all: real.flatMap((r) => r.tasks).length, here: here === p && real.some((r) => r.id === next.id) });
+    const real = m.rooms.filter((r) => !r.soon), now = here === p && real.some((r) => r.id === next.id), key = `${p.id}/${i}`;
+    const full = real.length > 0 && real.every(roomDone), fresh = full && !lock && finishedBefore.get(key) === false;
+    finishedBefore.set(key, full);
+    return node({ attr: `data-path="${p.id}" data-module="${i}"`, drawing: moduleArt(p, i), title: m.title, meta: moduleMeta(m, now), list: real, big: !p.requires, here: now, off: lock, soon: !real.length, fresh });
   });
 }
 function roomNodes(p, list) {
   const x = t(), lock = locked(p);
-  return list.filter((r) => pathOf(r.id) === p).map((r) => node({ attr: `data-room="${r.id}" ${lock ? 'disabled' : ''}`, off: lock, title: r.title, n: done(r.tasks), all: r.tasks.length,
-    ico: lock ? 'lock' : MODULE_ICON[p.modules.find((m) => m.rooms.some((y) => y.id === r.id)).rooms[0].id] || pathIcon(p), meta: `${done(r.tasks)}/${r.tasks.length} ${x.tasksWord} · ${r.minutes} min` }));
+  return list.filter((r) => pathOf(r.id) === p).map((r) => node({ attr: `data-room="${r.id}" ${lock ? 'disabled' : ''}`, off: lock, title: r.title, list: [r],
+    drawing: moduleArt(p, moduleOf(p, r.id)), meta: `${done(r.tasks)}/${r.tasks.length} ${x.tasksWord} · ${r.minutes} min` }));
 }
 function tree(nodesOf, full) {
-  const x = t(), stage = (title, desc, extra = '') => `<div class="stage"><h3>${esc(title)}</h3><p>${esc(desc)}</p>${extra}</div>`;
+  const x = t();
   const list = (items) => `<ul class="nodes">${items.join('')}</ul>`;
   const parts = paths.map((p) => ({ p, items: nodesOf(p) })).filter((y) => y.items.length);
   const trunk = parts.filter((y) => !y.p.requires), branches = parts.filter((y) => y.p.requires);
-  const lock = branches.map((y) => locked(y.p)).find(Boolean);
-  const pick = full ? `${stage(x.pickTitle, lock ? x.lockedBy(Math.round(unlockShare * 100), lock.title) : x.pickDesc, lock ? `<button class="btn mid" id="treetest">${x.testStart}</button>` : '')}` : '';
-  return `<div class="tree ${full ? '' : 'rooms'}"><div class="trunk">${trunk.map((y) => stage(y.p.title, y.p.desc) + list(y.items)).join('')}${branches.length ? pick : ''}</div>
-    ${branches.length ? `<div class="branches ${trunk.length || full ? '' : 'free'}" style="--n:${branches.length}">${branches.map((y) => `<section class="branch">
-      <button class="bhead" data-path="${y.p.id}"><span class="t">${esc(y.p.title)}</span><span class="d">${x.career}: ${esc(x.careers[y.p.career])}</span></button>${list(y.items)}</section>`).join('')}</div>` : ''}</div>`;
+  const lock = branches.map((y) => locked(y.p)).find(Boolean), base = lock ? lock.rooms.flatMap((r) => r.tasks) : [];
+  const gate = `<div class="gate ${lock ? 'shut' : ''}">${lock ? icon('lock', 20) : icon('checkmark', 18)}<span class="ltext"><b>${x.pickTitle}</b><span class="d">${esc(lock ? x.lockedBy(Math.round(unlockShare * 100), lock.title) : x.pickDesc)}</span></span>
+    ${lock ? `<span class="gatebar">${bar(done(base), base.length)}<span>${pct(done(base), base.length)}%</span></span><button class="ghost mid" id="treetest">${x.testStart}</button>` : ''}</div>`;
+  const title = (p) => `<button class="bhead" data-path="${p.id}"><span class="t">${esc(p.title)}</span><span class="d">${p.career ? `${x.career}: ${esc(x.careers[p.career])}` : esc(p.desc)}</span></button>`;
+  return `<div class="tree ${full ? '' : 'rooms'} ${lock ? '' : 'open'}">${trunk.map((y) => `<section class="trunk ${branches.length ? '' : 'alone'}">${title(y.p)}${list(y.items)}</section>`).join('')}
+    ${full && branches.length ? gate : ''}
+    ${branches.length ? `<div class="branches ${trunk.length || full ? '' : 'free'}">${branches.map((y) => `<section class="branch">${title(y.p)}${list(y.items)}</section>`).join('')}</div>` : ''}</div>`;
 }
 
-// A strip with four numbers: rank, XP, streak, finished rooms.
+// The top of the learn screen: streak, finished rooms and the way to the next rank.
 function quickStats() {
-  const x = t(), all = rooms();
-  return `<div class="strip">
-    <div><span class="caps">${x.rankWord}</span><b>${esc(x.ranks[profile.rank])}</b></div>
-    <div><span class="caps">XP</span><b class="xptext">${profile.xp}</b></div>
-    <div><span class="caps">${x.streakWord}</span><b>${x.days(profile.streak)}</b></div>
-    <div><span class="caps">${x.roomsWord}</span><b>${all.filter(roomDone).length} / ${all.length}</b></div></div>`;
+  const x = t(), all = rooms(), top = profile.next?.xp;
+  return `<div class="quick"><div><span class="caps">${x.streakWord}</span><b>${x.days(profile.streak)}</b></div>
+    <div><span class="caps">${x.roomsWord}</span><b>${all.filter(roomDone).length} / ${all.length}</b></div>
+    <div class="qrank"><span class="between"><b>${esc(x.ranks[profile.rank])}</b><span class="mut small">${top ? x.xpOf(profile.xp, top) : `${profile.xp} XP`}</span></span>${bar(top ? profile.xp - profile.rankXp : 1, top ? top - profile.rankXp : 1)}</div></div>`;
 }
 
 // Search without Polish characters and letter case: “łamanie” finds “lamanie”.
@@ -243,6 +257,7 @@ function refreshSearch() {
   if ($('#treetest')) $('#treetest').onclick = () => showPlacement(paths.find((p) => locked(p)).id);
   $$('[data-mode]').forEach((b) => { b.classList.toggle('on', b.dataset.mode === filter.mode); b.setAttribute('aria-pressed', b.dataset.mode === filter.mode); });
   paint();
+  setTimeout(() => $$('.art.lighting').forEach((a) => a.classList.remove('off')), 350); // a module finished a moment ago lights up
 }
 
 let labCard = false; // the learn screen shows the card about the lab download
@@ -250,20 +265,19 @@ function showLearn() {
   labCard = LabPane.waiting(); // before page(): it draws the lab panel, which calls onState below
   currentPath = null;
   const x = t(), next = nextRoom();
-  page('learn', `${head(x.nav.learn, x.learnSub)}
+  page('learn', `${head(x.nav.learn, '', quickStats())}
     ${next ? (() => {
       const np = pathOf(next.id), d = done(next.tasks);
-      return `<div class="banner"><div><div class="caps">${d ? x.resume : x.startRoom}</div><h2>${esc(next.title)}</h2>
-        <div class="small">${x.roomOf(np.rooms.findIndex((r) => r.id === next.id) + 1, np.rooms.length)} · ${esc(np.title)}</div></div>
-        <button class="btn" data-room="${next.id}">${d ? x.continue : x.go}${icon('arrow-right', 14)}</button></div>`;
+      return `<section class="hero">${scene()}<div class="herotext"><span class="accentline">${x.heroRoom(np.rooms.findIndex((r) => r.id === next.id) + 1, np.rooms.length, esc(np.title))}</span>
+        <h2>${esc(next.title)}</h2><p>${esc(x.heroIn(next.sections.map((s) => s.title).join(', ')))}</p>
+        <div class="heroact"><button class="btn big" data-room="${next.id}">${d ? x.heroGo : x.go}</button><span class="mut small">${x.heroMeta(d, next.tasks.length, next.minutes)}</span></div></div></section>`;
     })() : `<div class="card">${x.allDone}</div>`}
-    ${profile.reviewDue ? `<div class="card labcard reviewcard"><div class="grow"><h3>${x.review.due(profile.reviewDue)}</h3><p class="mut small">${x.review.sub}</p></div>
+    ${profile.reviewDue || labCard ? `<div class="duo">${profile.reviewDue ? `<div class="card labcard"><div class="grow"><h3>${x.review.due(profile.reviewDue)}</h3><p class="mut small">${x.review.sub}</p></div>
       <button class="ghost" id="review">${x.review.start}</button></div>` : ''}
-    ${labCard ? `<div class="card labcard"><div class="grow"><h3>${x.lab.firstTitle}</h3><p class="mut small">${x.lab.firstShort}</p></div><button class="btn" id="labprepare">${x.lab.prepare}</button></div>` : ''}
-    <div class="searchrow"><div class="search">${icon('magnifier', 16)}<input class="fi" id="search" type="search" aria-label="${x.searchPh}" placeholder="${x.searchPh}" value="${esc(filter.q)}" autocomplete="off" spellcheck="false"></div>
-      <div class="pills">${['all', 'todo', 'done', 'notes'].map((m) => `<button type="button" class="pill" data-mode="${m}">${x.modes[m]}</button>`).join('')}</div></div>
-    <section class="group"><h2>${x.roadmap}</h2>${note()}<div id="roadmap"></div></section>
-    ${quickStats()}
+    ${labCard ? `<div class="card labcard"><div class="grow"><h3>${x.lab.firstTitle}</h3><p class="mut small">${x.lab.firstShort}</p></div><button class="ghost" id="labprepare">${x.lab.prepare}</button></div>` : ''}</div>` : ''}
+    <section class="group"><div class="searchrow"><h2>${x.roadmap}</h2>
+      <div class="pills">${['all', 'todo', 'done', 'notes'].map((m) => `<button type="button" class="pill" data-mode="${m}">${x.modes[m]}</button>`).join('')}</div>
+      <div class="search">${icon('magnifier', 16)}<input class="fi" id="search" type="search" aria-label="${x.searchPh}" placeholder="${x.searchPh}" value="${esc(filter.q)}" autocomplete="off" spellcheck="false"></div></div>${note()}<div id="roadmap"></div></section>
     <p class="mut small">${x.keysHint}</p>`);
   if (labCard) $('#labprepare').onclick = () => LabPane.prepare();
   const rb = $('#review'); if (rb) rb.onclick = showReview;
@@ -280,23 +294,23 @@ function showPath(id, module) {
   const upNext = lock ? null : p.rooms.find((r) => !roomDone(r));
   const xp = tasks.reduce((s, q) => s + (profile.solvedXp?.[q.id] || 0), 0);
   const fin = p.rooms.filter(roomDone).length;
+  const at = upNext ? moduleOf(p, upNext.id) : -1;
   page('path', `${backLink(x.roadmap)}
-    ${head(esc(p.title), `${esc(p.desc)}${p.career ? ` ${x.career}: ${x.careers[p.career]}.` : ''}`)}
-    <div class="card pathsum"><div><span class="caps">${x.progressWord}</span><b>${fin} / ${x.rooms(p.rooms.length)}</b></div>${bar(n, tasks.length)}
-      <div class="right"><span class="caps">${x.pathXp}</span><b class="xptext">${xp}</b></div></div>
-    ${lock ? `<div class="card lockbox"><span class="iconwrap">${icon('lock', 20)}</span><p>${esc(x.lockedBy(Math.round(unlockShare * 100), lock.title))} ${esc(x.testOffer)}</p><button class="btn" id="placement">${x.testStart}</button></div>` : ''}
+    ${head(esc(p.title), `${esc(p.desc)}${p.career ? ` ${x.career}: ${x.careers[p.career]}.` : ''}`, upNext ? `<button class="btn" data-room="${upNext.id}">${n ? x.heroGo : x.go}</button>` : '')}
+    <div class="pathsum">${roomSegs(p.rooms)}<div class="between"><span>${x.roomsOf(fin, p.rooms.length)}</span><span class="xptext">${xp} XP</span></div></div>
+    ${lock ? `<div class="card lockbox">${icon('lock', 20)}<p>${esc(x.lockedBy(Math.round(unlockShare * 100), lock.title))} ${esc(x.testOffer)}</p><button class="btn" id="placement">${x.testStart}</button></div>` : ''}
     ${p.modules.map((m, i) => {
-      const mt = m.rooms.filter((r) => !r.soon).flatMap((r) => r.tasks);
-      return `<section class="group" id="module${i}"><div class="grouphead up"><span>${esc(m.title)}</span><span class="sp"></span>${mt.length ? `<span>${done(mt)}/${mt.length}</span>` : ''}</div>
-      <div class="rows">${m.rooms.map((r) => {
+      const real = m.rooms.filter((r) => !r.soon), full = real.length > 0 && real.every(roomDone);
+      return `<section class="modrow" id="module${i}"><div class="modside"><h2>${esc(m.title)}</h2><span class="mut small">${moduleMeta(m, i === at)}</span>${art(moduleArt(p, i), { lit: !lock && (full || i === at), size: 114 })}</div>
+      <div class="rows line-list">${m.rooms.map((r) => {
         num++;
         if (r.soon) return `<div class="line roomline off">${mark(num)}<span class="ltext"><span class="t">${esc(r.title)}</span></span><span class="mins">${x.soonTag}</span></div>`;
         const ok = roomDone(r), nx = upNext && r.id === upNext.id, d = done(r.tasks);
-        return `<button class="line roomline ${nx ? 'on' : ok ? '' : 'off'}" data-room="${r.id}" ${lock ? 'disabled' : ''}>
+        return `<button class="line roomline ${nx ? 'on' : ok ? 'ok' : lock ? 'off' : ''}" data-room="${r.id}" ${lock ? 'disabled' : ''}>
           ${mark(num, ok ? 'ok' : nx ? 'now' : '')}
           <span class="ltext"><span class="t">${esc(r.title)}${r.machine === 'soc' ? '<span class="tag quiet">SOC</span>' : ''}</span></span>
           ${nx ? `<span class="tag">${x.youAreHere}</span>` : ''}${d && !ok ? `<span class="mins">${d}/${r.tasks.length} ${x.tasksWord}</span>` : ''}
-          <span class="mins">${icon('clock', 14)}${r.minutes} min</span></button>`;
+          <span class="mins">${r.minutes} min</span></button>`;
       }).join('')}</div></section>`;
     }).join('')}
     <div class="card"><h3>${x.skillsTitle}</h3><ul class="skills">${p.skills.map((k) => `<li>${esc(k)}</li>`).join('')}</ul></div>`);
@@ -451,19 +465,19 @@ function roomPane() {
     ? { text: ta.value, focus: document.activeElement === ta, a: ta.selectionStart, b: ta.selectionEnd, state: $('#notestate').textContent } : null;
 
   const cur = r.sections.findIndex((s) => done(s.tasks) < s.tasks.length), total = r.sections.length;
+  const full = done(r.tasks) === r.tasks.length;
   $('#roomhead').innerHTML = `<button class="link" id="back">${icon('arrow-left', 12)}${x.roadmap}</button>
-    <div class="caps mut">${esc(p.title)} · ${x.roomWord} ${p.rooms.findIndex((y) => y.id === r.id) + 1}</div>
-    <h1>${esc(r.title)}</h1>
-    <div class="roomprog">${bar(done(r.tasks), r.tasks.length)}<span>${cur < 0 ? x.done(100) : x.taskOf(cur + 1, total)}</span></div>`;
+    <div class="roomtop"><div class="grow"><span class="accentline">${esc(p.title)} · ${x.roomWord} ${p.rooms.findIndex((y) => y.id === r.id) + 1}</span><h1>${esc(r.title)}</h1></div>${art(moduleArt(p, moduleOf(p, r.id)), { size: 88, lit: true })}</div>
+    <div class="roomprog">${segs(r.sections, x.done(pct(done(r.tasks), r.tasks.length)))}<span>${full ? x.done(100) : x.taskOf(cur + 1, total)}</span></div>`;
 
   let n = 0;
-  $('#roompane').innerHTML = note() + socNote(r) + `<div class="rows">${r.sections.map((s, i) => {
+  $('#roompane').innerHTML = note() + socNote(r) + `<div class="accs">${r.sections.map((s, i) => {
     const all = done(s.tasks) === s.tasks.length, open = openSections.has(i), now = i === cur;
     const body = s.tasks.map((q) => question(q, ++n, fill)).join('');
     return `<section class="acc ${open ? 'open' : ''} ${now ? 'now' : all ? '' : 'todo'}"><button class="acchead" data-section="${i}" aria-expanded="${open}">
       ${mark(i + 1, all ? 'ok' : now ? 'now' : '', 's')}<span class="ltext"><span class="t">${esc(s.title)}</span><span class="d">${all ? x.taskDone : `${done(s.tasks)}/${s.tasks.length} ${x.tasksWord}`}</span></span>${icon(open ? 'chevron-up' : 'chevron-down', 16)}</button>
       <div class="accbody" ${open ? '' : 'hidden'}><div class="learnbox ${theoryOpen.has(i) ? 'open' : ''}"><button type="button" class="learnhead" data-theory="${i}" aria-expanded="${theoryOpen.has(i)}">${icon('note', 16)}<span>${x.theoryTitle}</span><span class="sp"></span>${icon(theoryOpen.has(i) ? 'chevron-up' : 'chevron-down', 16)}</button><div class="theory" ${theoryOpen.has(i) ? '' : 'hidden'}>${fill(s.text)}</div></div>${body}</div></section>`;
-  }).join('')}</div>` + notesPanel(r) + (done(r.tasks) === r.tasks.length ? finished(r) : '');
+  }).join('')}</div>` + notesPanel(r) + (full ? finished(r) : '');
   const note$ = $('#notetext');
   note$.dataset.room = roomId;
   if (keep) {
@@ -529,7 +543,7 @@ function finished(r) {
   const next = inPath || all.find((y) => done(y.tasks) < y.tasks.length && !locked(pathOf(y.id)));
   const xp = r.tasks.reduce((s, q) => s + (profile.solvedXp?.[q.id] || 0), 0);
   const hints = r.tasks.filter((q) => profile.hints.includes(q.id)).length;
-  return `<div class="card finished"><div class="grow"><h2>${x.roomFinished}</h2>
+  return `<div class="card finished">${art('flaga', { size: 96 })}<div class="grow"><h2>${x.roomFinished}</h2>
       <div class="fstats"><span><b class="xptext">+${xp} XP</b> ${x.earned}</span><span><b>${r.tasks.length}</b> ${x.tasksWord}</span><span><b>${hints}</b> ${x.hintsWord}</span></div></div>
     ${next ? `<button class="btn" id="nextroom" data-next="${next.id}">${esc(x.next(next.title))}${icon('arrow-right', 14)}</button>` : `<button class="btn" id="backpath2">${x.paths}</button>`}</div>`;
 }
@@ -641,13 +655,19 @@ function notesList() {
     <span class="side">${new Date(n.at).toLocaleDateString(settings.lang, { day: 'numeric', month: 'short' })}</span></button>`).join('')}</div></section>`;
 }
 
+// The ladder of ranks: one step for every rank, the current one is filled up to the player's XP.
+function ladder() {
+  const x = t(), steps = profile.rankSteps;
+  return `<div class="card"><div class="between"><h3>${x.rankWord}: ${esc(x.ranks[profile.rank])}</h3><span class="mut small">${profile.next ? x.toRank(x.ranks[profile.next.rank], profile.next.xp - profile.xp) : x.topRank}</span></div>
+    <ol class="ladder">${steps.map((from, i) => { const to = steps[i + 1]; return `<li class="${i === profile.rank ? 'now' : i < profile.rank ? 'ok' : ''}" ${i === profile.rank ? 'aria-current="step"' : ''}>
+      <i style="--p:${i < profile.rank || !to ? (i <= profile.rank ? 100 : 0) : pct(Math.max(0, profile.xp - from), to - from)}%"></i><b>${esc(x.ranks[i])}</b><span class="mut small">${from} XP</span></li>`; }).join('')}</ol></div>`;
+}
+
 function showProfile() {
-  const x = t(), span = profile.next ? profile.next.xp - profile.rankXp : 1, into = profile.next ? profile.xp - profile.rankXp : 1;
+  const x = t();
   page('profile', `<div class="head"><span class="avatar big">${esc(profile.name[0].toUpperCase())}</span><div class="grow"><h1>${esc(profile.name)}</h1>
-      <p>${esc(x.ranks[profile.rank])} · ${x.solvedCount(profile.solved.length)}</p></div><button class="ghost" id="gostats">${icon('chart', 16)}${x.stats}</button></div>
-    ${quickStats()}
-    <div class="card"><div class="between"><h3>${profile.next ? x.toRankShort(x.ranks[profile.next.rank]) : x.topRank}</h3>${profile.next ? `<span class="mut small">${profile.xp} / ${profile.next.xp} XP</span>` : ''}</div>${bar(into, span)}</div>
-    ${weekCard()}${badgesPanel()}${notesList()}`);
+      <p>${profile.xp} XP · ${x.solvedCount(profile.solved.length)}</p></div><button class="ghost" id="gostats">${icon('chart', 16)}${x.stats}</button></div>
+    ${ladder()}${weekCard()}${badgesPanel()}${notesList()}`);
   $('#gostats').onclick = showStats;
 }
 
@@ -655,20 +675,20 @@ async function showSettings() {
   const x = t(), scroll = view === 'settings' ? $('#page').scrollTop : 0;
   const choice = (key, options) => `<div class="seg">${options.map(([v, l]) => `<button type="button" data-set="${key}" data-val="${v}" class="${settings[key] === v ? 'on' : ''}" aria-pressed="${settings[key] === v}">${esc(l)}</button>`).join('')}</div>`;
   const row = (title, desc, control, more = '') => `<div class="setting"><span class="ltext"><span class="t">${title}</span><span class="d">${desc}</span></span>${control}${more}</div>`;
-  const group = (title, rows) => `<section class="group"><div class="grouphead up">${title}</div><div class="rows">${rows}</div></section>`;
+  const group = (title, hint, drawing, rows) => `<section class="modrow"><div class="modside"><h2>${title}</h2><span class="mut small">${hint}</span>${art(drawing, { size: 114 })}</div><div class="rows">${rows}</div></section>`;
   const backup = row(x.backup, x.backupNote, `<span class="acts"><button class="ghost mid" id="export">${x.exportBtn}</button><button class="ghost mid" id="import">${x.importBtn}</button></span>`, '<span class="small" id="perr" role="status"></span>');
   page('settings', `${head(x.settings, x.settingsSub)}
-    ${group(x.general,
+    ${group(x.general, x.generalHint, 'webplus',
       row(x.language, x.languageHint, choice('lang', [['pl', 'Polski'], ['en', 'English']]))
       + row(x.theme, x.themeHint, choice('theme', ['light', 'dark', 'system'].map((k) => [k, x.themes[k]])))
       + row(x.textSize, x.textSizeHint, choice('textScale', [100, 115, 130].map((n) => [n, `${n}%`])))
       + row(x.contrast, x.contrastHint, `<button type="button" class="switch ${settings.contrast ? 'on' : ''}" role="switch" aria-checked="${settings.contrast}" aria-label="${x.contrast}" data-set="contrast" data-val="${!settings.contrast}"></button>`)
       + row(x.reminder, x.reminderHint, choice('reminder', [[0, x.reminderOff], ...[19, 20, 21].map((h) => [h, `${h}:00`])])))}
-    ${group(x.labGroup,
+    ${group(x.labGroup, x.labHint, 'logi',
       row(x.session, x.sessionHint, choice('sessionHours', [1, 2, 4].map((h) => [h, x.hours(h)])))
       + row(x.termFont, x.termFontHint, choice('termFont', [11, 13, 15, 17, 20].map((n) => [n, `${n} px`])))
       + row(x.disk, `<span id="disk">${x.diskCounting}</span>`, `<button class="ghost mid" id="removeall">${x.removeAll}</button>`))}
-    ${group(x.account, profile.guest
+    ${group(x.account, x.accountHint, 'klucze', profile.guest
       ? row(x.guestTitle, x.guestDesc, `<button class="btn" id="mkaccount">${x.auth.createAccount}</button>`)
       + backup
       + row(x.guestEnd, x.guestEndDesc, `<button class="ghost mid" id="logout">${icon('logout', 16)}${x.guestEnd}</button>`)
@@ -681,7 +701,7 @@ async function showSettings() {
       + row(x.syncLabel, syncDesc(), `<button class="ghost mid" id="syncnow">${x.syncNow}</button>`)
       + backup
       + row(x.sessionWord, x.signedIn, `<button class="ghost mid" id="logout">${icon('logout', 16)}${x.logout}</button>`))}
-    <div class="foot">${profile.guest ? '' : `<button class="link" id="opendel">${x.deleteAccount}</button>
+    <div class="foot">${profile.guest ? '' : `<button class="link del" id="opendel">${x.deleteAccount}</button>
       <form id="delform" class="inline" hidden>${passInput('delpass', 'current-password', x.password)}<button class="ghost" style="color:var(--danger)">${x.deleteAccount}</button></form>
       <span class="err" id="delerr" role="alert"></span>`}<span class="mut small">${esc(x.version(version))}</span></div>`);
   $('#page').scrollTop = scroll;
@@ -732,6 +752,7 @@ function tour() {
   let i = 0;
   const step = () => {
     const x = t(), [title, text] = x.tour[i], last = i === x.tour.length - 1;
+    $('#tourart').innerHTML = art(['linux', 'logi', 'raport', 'seria7'][i], { size: 150 });
     $('#tourtitle').textContent = title;
     $('#tourtext').textContent = text;
     $('#tourdots').innerHTML = x.tour.map((_, j) => `<i class="${j === i ? 'on' : ''}"></i>`).join('');
@@ -822,7 +843,7 @@ const themeIcon = () => {
   b.innerHTML = `${icon(dark.matches ? 'sun' : 'moon', 18)}<span class="navtext">${label}</span>`;
   b.title = b.ariaLabel = label;
 };
-dark.addEventListener('change', themeIcon);
+document.addEventListener('themechange', () => { if (profile) themeIcon(); });
 $('#themebtn').onclick = async () => {
   apply(await lab.setSettings({ theme: dark.matches ? 'light' : 'dark' }));
   if (view === 'settings') showSettings();
@@ -1009,7 +1030,6 @@ lab.onRefresh((data) => {
   else if (view === 'stats') redraw(showStats);
 });
 LabPane.onState((st) => {
-  if (view === 'learn' && profile && !authOpen && LabPane.waiting() !== labCard) redraw(showLearn);
   $('#labbadge').hidden = st.phase === 'idle' || (st.preparing && st.phase !== 'building');
   $('#labbadge .navtext').textContent = $('#labbadge').title = st.phase === 'running' ? t().labRunning : t().labPreparing;
   const next = st.phase === 'running' ? st.session.targetIp : null;
@@ -1017,7 +1037,9 @@ LabPane.onState((st) => {
   if (next !== ip || nextSoc !== socIp || !!st.socBusy !== socBusy) {
     ip = next; socIp = nextSoc; socBusy = !!st.socBusy;
     if (view === 'room' && profile) roomPane();
+    const s = $('#page .scene'); if (s) s.outerHTML = scene();
   }
+  if (view === 'learn' && profile && !authOpen && LabPane.waiting() !== labCard) redraw(showLearn);
 });
 
 lab.boot().then(applyBoot);

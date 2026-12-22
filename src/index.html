@@ -11,6 +11,7 @@
     <div class="logo big"><i></i>RootLab</div>
     <h1 data-t="pitch"></h1>
     <p id="counts"></p>
+    <div id="pscene"></div>
     <div id="ppreview"></div>
   </div>
   <div class="authside">
@@ -44,7 +45,7 @@
       </div>
       <div id="labpane">
         <header>
-          <b class="termtitle">Terminal</b><span id="labstatus"></span><span id="labip"></span><span id="labclock"></span>
+          <i class="dot" id="labdot"></i><span id="labstatus"></span><span id="labip"></span><span id="labclock"></span>
           <span class="sp"></span>
           <span id="labtools">
             <button class="ghost small" id="labextend"></button>
@@ -69,8 +70,8 @@
     </section>
   </div>
 </div>
-<div id="tour" hidden><div class="card" role="dialog" aria-modal="true" aria-labelledby="tourtitle" aria-describedby="tourtext"><div class="dots" id="tourdots"></div><h2 id="tourtitle"></h2><p id="tourtext"></p>
+<div id="tour" hidden><div class="card" role="dialog" aria-modal="true" aria-labelledby="tourtitle" aria-describedby="tourtext"><div id="tourart"></div><div class="dots" id="tourdots"></div><h2 id="tourtitle"></h2><p id="tourtext"></p>
   <div class="labline"><button class="link" id="tourskip"></button><span class="sp"></span><button class="btn" id="tournext"></button></div></div></div>
 <script src="../node_modules/@xterm/xterm/lib/xterm.js"></script><script src="../node_modules/@xterm/addon-fit/lib/addon-fit.js"></script><script src="../node_modules/@xterm/addon-search/lib/addon-search.js"></script>
-<script src="icons.js"></script><script src="i18n.js"></script><script src="password.js"></script><script src="labpane.js"></script><script src="app.js"></script>
+<script src="icons.js"></script><script src="art.js"></script><script src="i18n.js"></script><script src="password.js"></script><script src="labpane.js"></script><script src="app.js"></script>
 </body></html>

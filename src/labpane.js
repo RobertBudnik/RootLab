@@ -14,13 +14,20 @@ window.LabPane = (() => {
   let lastActivity = 0;
   const active30 = () => { if (Date.now() - lastActivity > 30000) { lastActivity = Date.now(); lab.activity(); } };
 
+  // The terminal takes its colours from style.css, also after a theme change.
+  const colours = () => {
+    const css = getComputedStyle(document.documentElement), v = (n) => css.getPropertyValue(n).trim();
+    return { background: v('--term-bg'), foreground: v('--term-ink'), cursor: v('--term-ink'), selectionBackground: '#0F4A85', brightBlack: v('--term-secondary'), blue: '#4DA3FF', brightBlue: '#8CC6FF' };
+  };
+  document.addEventListener('themechange', () => tabs.forEach((t) => { t.term.options.theme = colours(); }));
+
   // ---- terminal tabs ----
   function makeTab() {
     if (tabs.length >= MAX_TABS) return;
     const el = document.createElement('div');
     el.className = 'tpane';
     $('#xterm').append(el);
-    const term = new Terminal({ fontFamily: 'ui-monospace, Menlo, monospace', fontSize, cursorBlink: true, theme: { background: '#1D1D1F', foreground: '#F5F5F7', cursor: '#F5F5F7', selectionBackground: '#0F4A85', brightBlack: '#9E9EA8', blue: '#4DA3FF', brightBlue: '#8CC6FF' } });
+    const term = new Terminal({ fontFamily: 'ui-monospace, Menlo, monospace', fontSize, cursorBlink: true, theme: colours() });
     const fit = new FitAddon.FitAddon(), search = new SearchAddon.SearchAddon();
     term.loadAddon(fit); term.loadAddon(search);
     term.open(el);
@@ -169,7 +176,8 @@ window.LabPane = (() => {
   function render() {
     const l = L(), running = st.phase === 'running';
     const busy = st.phase === 'building' || st.phase === 'starting' || st.phase === 'destroying';
-    $('#labstatus').textContent = running ? '' : l[st.phase] || '';
+    $('#labstatus').textContent = running ? window.T().labRunning : l[st.phase] || '';
+    $('#labdot').classList.toggle('on', running);
     $('#labip').innerHTML = running ? `<code>${esc(st.session.targetIp)}</code>${st.session.socIp ? ` <span class="mut small">SOC</span> <code>${esc(st.session.socIp)}</code>` : ''}` : '';
     $('#labstart').textContent = needsBuild() ? l.prepare : l.start;
     $('#labextend').textContent = l.extend;
