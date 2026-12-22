@@ -552,9 +552,10 @@ async function showRank() {
   const inTop = g.rows.some((u) => u.me);
   const rows = inTop || !g.me ? g.rows : [...g.rows, { ...g.me, gap: true }];
   const share = g.me && g.total ? Math.max(1, Math.ceil((g.me.pos / g.total) * 100)) : null;
-  const where = !g.me ? x.globalSyncing : inTop ? x.globalTop10(g.me.pos, g.total) : x.globalWhere(g.me.pos, g.total, share);
+  const where = !g.joined ? x.globalOut : !g.me ? x.globalSyncing : inTop ? x.globalTop10(g.me.pos, g.total) : x.globalWhere(g.me.pos, g.total, share);
   page('rank', `${head(x.rankTitle, x.globalSub(g.total))}${board(rows)}
-    <p>${esc(where)}${inTop ? ` ${gapMsg(rows)}` : ''}</p>${tips}`);
+    <p>${esc(where)}${g.joined && inTop ? ` ${gapMsg(rows)}` : ''}</p>${g.joined ? '' : `<p><button class="btn" id="rankjoin">${x.globalJoin}</button></p>`}${tips}`);
+  if ($('#rankjoin')) $('#rankjoin').onclick = async () => { $('#rankjoin').disabled = true; apply(await lab.setSettings({ ranking: true })); showRank(); };
 }
 
 // Statistics: XP from 7 and 30 days, active time, progress in the paths and history.
@@ -623,6 +624,7 @@ async function showSettings() {
     ${group(x.account,
       row(x.auth.email, esc(email || '—'), '')
       + row(x.nick, esc(profile.name), '')
+      + row(x.rankSetting, x.globalJoinText, `<button type="button" class="switch ${settings.ranking ? 'on' : ''}" role="switch" aria-checked="${settings.ranking}" aria-label="${x.rankSetting}" data-set="ranking" data-val="${!settings.ranking}"></button>`)
       + row(x.password, x.cloudAccount, `<button class="ghost mid" id="openpass">${x.changePass}</button>`,
         `<form id="passform" class="inline" hidden><input class="fi" type="password" id="oldpass" placeholder="${x.oldPass}" autocomplete="current-password" required>
           <input class="fi" type="password" id="newpass" placeholder="${x.auth.passHint}" autocomplete="new-password" required><button class="btn">${x.changePass}</button></form><span class="small" id="passerr" role="status"></span>`)
@@ -880,6 +882,7 @@ function wireAuth() {
         authEmail = em();
         const r = await lab.signUp(authEmail, $('#apass').value, $('#anick').value.trim(), authTier);
         if (r.verify) { authMode = 'verify'; renderAuth(); show(a.codeSent, true); return; }
+        if (r.created) { authMode = 'login'; renderAuth(); show(a.createdOffline, true); return; }
         if (r.error) return show(r.error);
         return enterApp(r);
       }
@@ -904,12 +907,22 @@ function wireAuth() {
 }
 $('#syncitem').onclick = async () => { if (syncState === 'syncing') return; setSync('syncing'); const r = await lab.sync(); setSync(r && r.sync ? r.sync : 'synced'); };
 lab.onSync((s) => setSync(s));
+// Draws the same screen again with new data: the scroll position and the cursor in the search field stay.
+function redraw(show) {
+  const top = $('#page').scrollTop, left = $('#roadmap .tree')?.scrollLeft, s = $('#search');
+  const cursor = s && document.activeElement === s ? [s.selectionStart, s.selectionEnd] : null;
+  show();
+  $('#page').scrollTop = top;
+  if (left !== undefined && $('#roadmap .tree')) $('#roadmap .tree').scrollLeft = left;
+  if (cursor) { $('#search').focus({ preventScroll: true }); $('#search').setSelectionRange(...cursor); }
+}
 lab.onRefresh((data) => {
   if (!profile || !data) return;
   apply(data);
-  if (view === 'learn' || view === 'path') showLearn();
-  else if (view === 'profile') showProfile();
-  else if (view === 'stats') showStats();
+  if (view === 'learn') redraw(showLearn);
+  else if (view === 'path' && currentPath) redraw(() => showPath(currentPath.id));
+  else if (view === 'profile') redraw(showProfile);
+  else if (view === 'stats') redraw(showStats);
 });
 LabPane.onState((st) => {
   $('#labbadge').hidden = st.phase === 'idle' || (st.preparing && st.phase !== 'building');

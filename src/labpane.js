@@ -139,6 +139,12 @@ window.LabPane = (() => {
       text = `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
     }
     $('#labclock').innerHTML = text && `${icon('clock', 14)}${text}`;
+    // The last ten minutes: a bar over every screen. The text changes once a minute, so a screen reader is not flooded.
+    const left = text ? st.session.expiresAt - Date.now() : Infinity;
+    const warn = left <= 10 * 60000 ? L().ending(Math.max(1, Math.ceil(left / 60000))) : '';
+    $('#labwarn').hidden = !warn;
+    if ($('#labwarntext').textContent !== warn) $('#labwarntext').textContent = warn;
+    $('#labwarnbtn').textContent = L().extend;
   }
 
   function render() {
@@ -201,7 +207,7 @@ window.LabPane = (() => {
   $('#labstart').onclick = () => act(() => lab.start());
   $('#labrepair').onclick = () => act(() => lab.repair(false));
   $('#labrebuild').onclick = () => act(() => lab.repair(true));
-  $('#labextend').onclick = async () => { st = await lab.extend(); render(); };
+  $('#labextend').onclick = $('#labwarnbtn').onclick = async () => { st = await lab.extend(); render(); };
   $('#labkill').onclick = async () => {
     if (!confirm(L().killConfirm)) return;
     st = await lab.destroy(); render();

@@ -54,12 +54,19 @@ class Cloud {
     return Array.isArray(rows) && rows[0] ? rows[0] : null;
   }
 
+  // A database without the newer `reviews` column refuses the whole row. Then the rest is
+  // saved without it (reviews stay on this Mac), so sign-in and sync keep working.
   async saveProgress(token, id, data) {
-    await this.call('POST', '/rest/v1/progress?on_conflict=id', {
+    const push = ({ reviews, ...rest }) => this.call('POST', '/rest/v1/progress?on_conflict=id', {
       token,
       headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
-      body: { id, ...data, updated_at: new Date().toISOString() },
+      body: { id, ...rest, ...(this.noReviews ? {} : { reviews }), updated_at: new Date().toISOString() },
     });
+    try { await push(data); } catch (e) {
+      if (this.noReviews || !/'reviews' column|progress\.reviews/.test(e.message)) throw e;
+      this.noReviews = true;
+      await push(data);
+    }
   }
 
   async pushRanking(token, id, row) {
@@ -68,6 +75,10 @@ class Cloud {
       headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
       body: { id, ...row, updated_at: new Date().toISOString() },
     });
+  }
+
+  async leaveRanking(token, id) {
+    await this.call('DELETE', `/rest/v1/ranking?id=eq.${encodeURIComponent(id)}`, { token });
   }
 
   async view(token) {

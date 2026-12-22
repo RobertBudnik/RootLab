@@ -17,6 +17,8 @@ const lab = (role) => `pa-lab-${role}`;   // working copy, deleted after the lab
 const HOUR = 60 * 60 * 1000;
 const SESSION_MS = 2 * HOUR;
 const EXTEND_MS = 1 * HOUR;
+const MINUTE = 60 * 1000;
+const WARN_MIN = [10, 2]; // warn this many minutes before the machines are removed
 const MIN_FREE_GB = 20;
 const MIN_RAM_GB = 8;
 const MIN_MACOS = 13.5; // required by vmType vz
@@ -397,11 +399,31 @@ class Lab extends EventEmitter {
 
   arm(expiresAt) {
     clearTimeout(this.timer);
-    this.timer = setTimeout(() => {
-      this.log(this.m('expired'));
-      this.destroy().catch((e) => this.log(e.message));
-    }, Math.max(0, expiresAt - Date.now()));
+    (this.warnTimers || []).forEach(clearTimeout);
+    const left = expiresAt - Date.now();
+    const warn = () => { if (this.phase === 'running') this.emit('warn', Math.max(1, Math.round((expiresAt - Date.now()) / MINUTE))); };
+    // Less than the first limit left already (for example after sleep): warn now.
+    const waits = WARN_MIN.map((m) => left - m * MINUTE).filter((w) => w > 0);
+    if (left > 0 && left <= WARN_MIN[0] * MINUTE) waits.push(0);
+    this.warnTimers = waits.map((w) => setTimeout(warn, w));
+    this.warnTimers.forEach((w) => w.unref?.());
+    this.timer = setTimeout(() => this.expire(expiresAt), Math.max(0, left));
     this.timer.unref?.();
+  }
+
+  // The session time is over. If the Mac slept through it, nobody saw the warnings:
+  // the lab stays for a few more minutes, so that the learner can extend it.
+  expire(expiresAt) {
+    const s = this.readSession();
+    if (s && this.phase === 'running' && Date.now() - expiresAt > MINUTE) {
+      s.expiresAt = Date.now() + WARN_MIN[0] * MINUTE;
+      this.writeSession(s);
+      this.arm(s.expiresAt);
+      this.emit('change');
+      return;
+    }
+    this.log(this.m('expired'));
+    this.destroy().catch((e) => this.log(e.message));
   }
 
   extend() {

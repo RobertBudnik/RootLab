@@ -96,13 +96,15 @@ class Auth {
   // off in Supabase), or { verify: true } when Supabase still wants an email code first.
   // When the signup gave no session, one sign-in is tried: with confirmation off this is
   // what makes the account usable; with it on, Supabase refuses and the code screen shows.
+  // { created: true } = the account exists, but the connection was lost before the sign-in.
   async signUp(email, password, nick, tier) {
     const data = await this.call('POST', '/auth/v1/signup', { body: { email, password, data: { nick, tier } } });
     if (data?.access_token) return { user: this._store(data).user };
     try {
       return await this.signIn(email, password);
     } catch (e) {
-      if (e instanceof Offline || e.code === 'email_not_confirmed' || /not confirmed/i.test(e.message)) return { verify: true };
+      if (e instanceof Offline) return { created: true };
+      if (e.code === 'email_not_confirmed' || /not confirmed/i.test(e.message)) return { verify: true };
       throw e;
     }
   }

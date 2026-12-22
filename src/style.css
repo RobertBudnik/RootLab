@@ -116,7 +116,7 @@ pre code{background:none;padding:0;font:inherit}
 #page>*{max-width:1312px;margin-left:auto;margin-right:auto}
 .screen{display:flex;flex-direction:column;gap:24px}.screen.s-learn{gap:28px}
 .head{display:flex;gap:20px;align-items:center}.head p{color:var(--ink-secondary);margin-top:4px;line-height:20px}
-#update{display:flex;align-items:center;justify-content:center;gap:14px;margin:0 48px 12px;padding:8px 14px;background:var(--accent-tint);border-radius:var(--r-control);font-size:13px;font-weight:500}
+#update,#labwarn{display:flex;align-items:center;justify-content:center;gap:14px;margin:0 48px 12px;padding:8px 14px;background:var(--accent-tint);border-radius:var(--r-control);font-size:13px;font-weight:500}
 
 /* panel with rows: roadmap, rooms, leaderboard, badges, settings */
 .group{display:flex;flex-direction:column;gap:12px}.grouphead{display:flex;align-items:baseline;gap:12px;font-size:13px;font-weight:600;color:var(--ink-secondary)}.grouphead.up{text-transform:uppercase}

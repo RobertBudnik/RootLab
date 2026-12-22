@@ -42,10 +42,19 @@ module.exports = function registerLab() {
   };
   applySettings();
   // Click on the reminder: show the window (on macOS it may have been closed).
-  reminder.start({ store, settings, Notification, onClick: () => {
+  const showWindow = () => {
     const w = BrowserWindow.getAllWindows()[0];
     if (w) { if (w.isMinimized()) w.restore(); w.show(); w.focus(); } else app.emit('activate');
-  } });
+  };
+  reminder.start({ store, settings, Notification, onClick: showWindow });
+  // The lab ends soon. The window has its own bar; the notification is for someone who is in another app.
+  lab.on('warn', (min) => {
+    if (BrowserWindow.getFocusedWindow() || !Notification.isSupported()) return;
+    const [title, body] = lab.m('ending', min);
+    const n = new Notification({ title, body });
+    n.on('click', showWindow);
+    n.show();
+  });
   // Cloud: the signed-in user's private progress and their public leaderboard row.
   // Local-first: progress is read/written locally and queued; this layer pushes it up
   // and reconciles with the cloud when the connection is available.
@@ -65,7 +74,9 @@ module.exports = function registerLab() {
     const row = await cloud.loadProgress(token, user.id);
     store.merge(user, row);
     await cloud.saveProgress(token, user.id, store.snapshot());
-    await cloud.pushRanking(token, user.id, store.globalRow());
+    // Outside the leaderboard the row is removed; repeated at every sync, so an offline choice is not lost.
+    if (settings.data.ranking) await cloud.pushRanking(token, user.id, store.globalRow());
+    else await cloud.leaveRanking(token, user.id);
     store.queued = false; store.dirty = false; store.save();
   };
   // Load a freshly signed-in user into memory and reconcile with the cloud.
@@ -99,7 +110,7 @@ module.exports = function registerLab() {
       const meId = data?.me?.id;
       const rows = top.map((r) => ({ name: r.nick, xp: r.xp, pos: 1 + top.findIndex((o) => o.xp === r.xp), rank: rankOf(r.xp), me: r.id === meId }));
       const me = data?.me ? { name: data.me.nick, xp: data.me.xp, pos: data.me.pos, rank: rankOf(data.me.xp), me: true } : null;
-      return { configured: true, rows, me, total: Number(data?.total) || 0, sync: syncState };
+      return { configured: true, joined: settings.data.ranking, rows, me, total: Number(data?.total) || 0, sync: syncState };
     } catch (e) { return { configured: true, error: e instanceof Offline ? 'offline' : e.message, sync: syncState }; }
   };
 
@@ -171,8 +182,9 @@ module.exports = function registerLab() {
     try {
       if (await inTurn(() => cloud.nickTaken(nick))) return { error: 'nickTaken' };
       const res = await auth.signUp(String(email).trim(), pass, nick, tier);
-      if (res.verify) return { verify: true };
-      await inTurn(() => loadProgress(res.user)); // email confirmation turned off
+      if (res.verify || res.created) return res;
+      // The account exists from here on: after a lost connection the user signs in, not up again.
+      try { await inTurn(() => loadProgress(res.user)); } catch (e) { if (e instanceof Offline) return { created: true }; throw e; }
       return account({ stage: 'app' });
     } catch (e) { return { error: authError(e) }; }
   });
@@ -253,7 +265,12 @@ module.exports = function registerLab() {
     if (store.dirty) syncSoon();
     return r;
   });
-  handle('settings:set', (_e, patch) => { settings.set(patch); applySettings(); return account(); });
+  handle('settings:set', (_e, patch) => {
+    const before = settings.data.ranking;
+    settings.set(patch); applySettings();
+    if (settings.data.ranking !== before) sync();
+    return account();
+  });
   handle('app:update', async () => {
     try { return await updater.check(); } catch { return null; } // no internet: no message
   });
