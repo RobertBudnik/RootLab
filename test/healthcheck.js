@@ -289,6 +289,13 @@ endpoint('chmura.zapis-bez-kolumny-reviews', async () => {
   c.call = async () => { throw new Error('inny błąd'); };
   await assert.rejects(() => c.saveProgress('t', 'u1', {}), /inny błąd/);
 });
+endpoint('odpowiedzi.wyrozumiale-sprawdzanie', () => {
+  const { sameAnswer: same, TASKS } = require('../lab/store');
+  for (const [g, a] of [['  PORT 22 ', '22'], ['22/tcp', '22'], ['1 056', '1056'], ['22.', '22'], ['–sn', '-sn'], ['"KowalskiWeb/1.3"', 'KowalskiWeb/1.3'], ['/backup/', '/backup'],
+    ['/var/log/zdalne', '/var/log/zdalne/'], ['slabe  haslo', 'słabe hasło'], ['`Zima2025!`', 'Zima2025!'], ['PA{abc_ def}', 'PA{abc_def}'], ['zarzad', 'zarząd'], ['10.20.30.40.', '10.20.30.40']]) assert(same(g, a), `${g} = ${a}`);
+  for (const [g, a] of [['', '0'], ['.', '0'], ['/', '/backup'], ['221', '22'], ['2 2', '22'], ['22 23', '22'], ['Zima2025', 'Zima2025!'], ['PA{abcdef}', 'PA{abc_def}'], ['backup', '/backup'], ['sn', '-sn'], ['10.20.30.4', '10.20.30.40']]) assert(!same(g, a), `${g} ≠ ${a}`);
+  for (const t of TASKS.values()) for (const a of t.answers) assert(same(a, a), `${t.id}: ${a}`);
+});
 endpoint('postep.gosc-przechodzi-na-konto', () => {
   const s = new Progress(tmp());
   s.loadGuest(); assert(s.guest);

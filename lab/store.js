@@ -107,6 +107,24 @@ const shuffle = (list) => { const a = [...list]; for (let i = a.length - 1; i > 
 const GUEST = 'guest'; // the id of someone who learns without an account
 const pick = (lang, v) => (v && typeof v === 'object' && !Array.isArray(v) && ('pl' in v || 'en' in v) ? (v[lang] || v.pl) : v);
 
+// Compares an answer the way a teacher would: the content counts, not the way it was typed. Ignored are
+// letter case, Polish accents, extra spaces, quotes around the answer, a full stop at the end, a slash at the
+// end of a path, and the dashes and quotes that macOS changes on its own.
+const plain = (v) => {
+  const s = String(v).normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/ł/g, 'l')
+    .replace(/[‘’‚′]/g, "'").replace(/[“”„″]/g, '"').replace(/—/g, '--').replace(/[‐‑‒–−]/g, '-').replace(/\s+/g, ' ').trim();
+  const bare = s.replace(/^(["'`])(.*)\1$/, '$2').trim().replace(/(.)[.,;]+$/, '$1').trim();
+  return bare.replace(/(.)\/$/, '$1');
+};
+function sameAnswer(given, answer) {
+  const g = plain(given), a = plain(answer);
+  if (!g) return false;
+  if (g === a) return true;
+  // A number: “1 056”, “port 22” and “22/tcp” (as nmap prints it) are fine too.
+  if (/^\d+$/.test(a)) return (/^\d{1,3}(?: \d{3})+$/.test(g) ? g.replace(/ /g, '') : g.replace(/^port /, '').replace(/\/tcp$/, '')) === a;
+  return /^pa\{/.test(a) && g.replace(/ /g, '') === a; // a flag copied with a space or a line break
+}
+
 // Deterministic, non-destructive merge of a remote snapshot into a local one.
 // Rules (also stated in the PR): solved = union, higher XP per task wins; hints = max
 // count per task; notes = last write wins by timestamp (a deletion tombstone counts);
@@ -323,8 +341,7 @@ class Progress {
     const u = this.user;
     const task = TASKS.get(id);
     if (!u || !task) return { ok: false };
-    const given = String(text).trim().toLowerCase();
-    if (!task.answers.some((a) => a.trim().toLowerCase() === given)) return { ok: false };
+    if (!task.answers.some((a) => sameAnswer(text, a))) return { ok: false };
     if (u.solved[id]) return { ok: true, xp: 0 };
     const xp = xpAfter(task, task.room.level, shown(u, task));
     u.solved[id] = { xp, at: Date.now() };
@@ -357,8 +374,7 @@ class Progress {
     }
     const task = TASKS.get(id);
     if (!u || !task || !u.solved[id] || !reviewable(task)) return { ok: false };
-    const given = String(text).trim().toLowerCase();
-    if (!task.answers.some((a) => a.trim().toLowerCase() === given)) return { ok: false };
+    if (!task.answers.some((a) => sameAnswer(text, a))) return { ok: false };
     const box = schedule(u, id, true);
     this.activity();
     return { ok: true, box, why: pick(lang, task.why) };
@@ -393,4 +409,4 @@ class Progress {
   }
 }
 
-module.exports = { Progress, TASKS, streak, stats, day, activeDays, rankOf, mergeData };
+module.exports = { Progress, TASKS, streak, stats, day, activeDays, rankOf, mergeData, sameAnswer };
