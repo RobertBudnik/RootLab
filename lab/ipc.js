@@ -269,8 +269,12 @@ module.exports = function registerLab() {
   handle('user:note', (_e, roomId, text) => { try { store.note(roomId, text); syncSoon(); return { ok: true }; } catch (e) { return { error: e.message }; } });
   handle('user:import', async () => {
     const { canceled, filePaths } = await dialog.showOpenDialog({ filters: [{ name: 'JSON', extensions: ['json'] }], properties: ['openFile'] });
-    if (canceled) return account();
-    const r = attempt(() => store.importData(JSON.parse(fs.readFileSync(filePaths[0], 'utf8'))));
+    if (canceled) return null;
+    const r = attempt(() => {
+      let data;
+      try { data = JSON.parse(fs.readFileSync(filePaths[0], 'utf8')); } catch { throw new Error('badBackup'); }
+      store.importData(data);
+    });
     if (store.dirty) syncSoon();
     return r;
   });
@@ -288,13 +292,14 @@ module.exports = function registerLab() {
   });
   handle('app:updateRestart', () => updater.restart());
   handle('app:open', (_e, url) => { if (/^https:\/\/github\.com\/RobertBudnik\//.test(url)) shell.openExternal(url); });
+  // Returns null when the user cancels the dialog.
   handle('user:export', async () => {
     const data = store.exportData();
-    if (!data) return false;
+    if (!data) return null;
     const { canceled, filePath } = await dialog.showSaveDialog({ defaultPath: `profil-${data.name}.json` });
-    if (canceled) return false;
-    fs.writeFileSync(filePath, JSON.stringify(data, null, 2));
-    return true;
+    if (canceled) return null;
+    try { fs.writeFileSync(filePath, JSON.stringify(data, null, 2)); } catch { return { error: 'saveFail' }; }
+    return { file: path.basename(filePath) };
   });
   handle('lab:browser', async (_e, port) => {
     try {

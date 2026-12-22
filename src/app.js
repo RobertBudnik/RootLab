@@ -110,7 +110,7 @@ function shell() {
   $('#cmeta').textContent = t().chipMeta(profile.xp, profile.streak);
   $('#avatar').title = t().nav.profile;
   const tab = view === 'path' || view === 'room' ? 'learn' : view === 'stats' ? 'profile' : view;
-  $$('#side nav button').forEach((b) => b.classList.toggle('on', b.dataset.view === tab));
+  $$('#side nav button').forEach((b) => { b.classList.toggle('on', b.dataset.view === tab); if (b.dataset.view === tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   // A room and the test use the whole window, without the sidebar.
   $('#side').hidden = view === 'room' || view === 'placement';
   $('#page').classList.toggle('full', view === 'placement');
@@ -119,16 +119,42 @@ function shell() {
   paint();
 }
 
+// Drawing a screen again removes the focused element, and the keyboard would start from the top of the window.
+// This remembers what had the focus; the returned function gives it back and tells if it worked.
+const FOCUS_KEYS = ['section', 'theory', 'room', 'path', 'module', 'mode', 'set', 'val', 'port'];
+function keepFocus(root) {
+  const el = document.activeElement;
+  if (!el || !root.contains(el)) return null;
+  const card = el.closest('[data-task]'), keys = FOCUS_KEYS.filter((k) => el.dataset[k] !== undefined && !(k === 'val' && el.matches('.switch'))); // a switch changes its value
+  const sel = el.id ? `#${CSS.escape(el.id)}` : keys.map((k) => `[data-${k}="${CSS.escape(el.dataset[k])}"]`).join('');
+  const inCard = el.matches('.hintbtn') ? '.hintbtn' : 'input';
+  return () => {
+    const box = card && root.querySelector(`[data-task="${CSS.escape(card.dataset.task)}"]`);
+    const next = sel ? root.querySelector(sel) : box && (box.querySelector(inCard) || box.querySelector('input') || box.querySelector('.good'));
+    next?.focus({ preventScroll: true });
+    return !!next && document.activeElement === next;
+  };
+}
+// Moves the focus to a heading, so that a screen reader reads the new screen and Tab goes on from there.
+function focusText(el) {
+  if (!el) return;
+  el.tabIndex = -1;
+  el.focus({ preventScroll: true });
+}
+
 // Grows with every screen change, so that a late server answer can tell that the user has gone elsewhere.
 let nav = 0;
 function page(name, html) {
   flushNote(); nav++;
+  const inside = $('#page').contains(document.activeElement) || $('#room').contains(document.activeElement);
+  const back = view === name ? keepFocus($('#page')) : null;
   view = name;
   $('#page').innerHTML = name === 'placement' ? html : `<div class="screen s-${name}">${html}</div>`;
   $('#page').scrollTop = 0;
   $$('#page [data-room]').forEach((b) => { b.onclick = () => openRoom(b.dataset.room); });
   $$('#page [data-path]').forEach((b) => { b.onclick = () => showPath(b.dataset.path); });
   LabPane.show(false); shell();
+  if (inside && !back?.()) focusText($('#page h1'));
 }
 
 const note = () => '';
@@ -215,7 +241,7 @@ function refreshSearch() {
   $$('#roadmap [data-room]').forEach((b) => { b.onclick = () => openRoom(b.dataset.room); });
   $$('#roadmap [data-path]').forEach((b) => { b.onclick = () => showPath(b.dataset.path, b.dataset.module); });
   if ($('#treetest')) $('#treetest').onclick = () => showPlacement(paths.find((p) => locked(p)).id);
-  $$('[data-mode]').forEach((b) => b.classList.toggle('on', b.dataset.mode === filter.mode));
+  $$('[data-mode]').forEach((b) => { b.classList.toggle('on', b.dataset.mode === filter.mode); b.setAttribute('aria-pressed', b.dataset.mode === filter.mode); });
   paint();
 }
 
@@ -234,7 +260,7 @@ function showLearn() {
     ${profile.reviewDue ? `<div class="card labcard reviewcard"><div class="grow"><h3>${x.review.due(profile.reviewDue)}</h3><p class="mut small">${x.review.sub}</p></div>
       <button class="ghost" id="review">${x.review.start}</button></div>` : ''}
     ${labCard ? `<div class="card labcard"><div class="grow"><h3>${x.lab.firstTitle}</h3><p class="mut small">${x.lab.firstShort}</p></div><button class="btn" id="labprepare">${x.lab.prepare}</button></div>` : ''}
-    <div class="searchrow"><div class="search">${icon('magnifier', 16)}<input class="fi" id="search" type="search" placeholder="${x.searchPh}" value="${esc(filter.q)}" autocomplete="off" spellcheck="false"></div>
+    <div class="searchrow"><div class="search">${icon('magnifier', 16)}<input class="fi" id="search" type="search" aria-label="${x.searchPh}" placeholder="${x.searchPh}" value="${esc(filter.q)}" autocomplete="off" spellcheck="false"></div>
       <div class="pills">${['all', 'todo', 'done', 'notes'].map((m) => `<button type="button" class="pill" data-mode="${m}">${x.modes[m]}</button>`).join('')}</div></div>
     <section class="group"><h2>${x.roadmap}</h2>${note()}<div id="roadmap"></div></section>
     ${quickStats()}
@@ -307,6 +333,7 @@ async function showPlacement(backTo) {
       <form id="ptest" class="test"><div class="opts" role="radiogroup" aria-labelledby="qtitle">${q.options.map((o, n) => `<label class="opt"><input type="radio" name="q" value="${esc(o)}" ${answers[q.i] === o ? 'checked' : ''}><span class="mark">${'ABCDEFGH'[n]}</span><span>${esc(o)}</span></label>`).join('')}</div>
       <div class="testnav">${i ? `<button type="button" class="ghost" id="qprev">${x.prevQ}</button>` : '<span></span>'}<button class="btn" id="qnext">${last ? x.check : x.tourNext}</button></div></form>`);
     $('#qnext').disabled = !(q.i in answers);
+    focusText($('#qtitle'));
     $$('#ptest input').forEach((r) => { r.onchange = () => { answers[q.i] = r.value; testStarted = true; $('#qnext').disabled = false; }; });
     if ($('#qprev')) $('#qprev').onclick = () => { i--; step(); };
     $('#ptest').onsubmit = (e) => { e.preventDefault(); if (last) { $('#qnext').disabled = true; submit(); } else { i++; step(); } };
@@ -320,10 +347,10 @@ function question(q, n, fill) {
   const x = t(), ok = solved(q.id);
   return `<div class="q ${ok ? 'solved' : ''}" data-task="${q.id}">
     ${q.story ? `<p class="story">${code(fill(esc(q.story)))}</p>` : ''}
-    <div class="qtext">${n}. ${code(fill(esc(q.question)))} <span class="mut small">${ok ? profile.solvedXp[q.id] : q.xp} XP</span></div>
-    ${ok ? `<div class="good">${icon('checkmark', 14)}${x.solved}</div>${q.why ? `<div class="why"><b>${x.whyTitle}</b> ${code(fill(esc(q.why)))}</div>` : ''}` : `<form><input class="fi" placeholder="${x.yourAnswer}" autocomplete="off" spellcheck="false">
-      <button class="btn">${x.check}</button>${q.hintCount === 1 && q.nextXp !== null ? `<button type="button" class="ghost hintbtn" title="${x.hintTitle}">${x.hint}</button>` : ''}</form><div class="err"></div>
-    ${q.hints.map((h, i) => `<div class="hint">${q.hintCount > 1 ? `<b>${x.hintNames[i]}</b>` : ''}${code(fill(esc(h)))}</div>`).join('')}
+    <div class="qtext" id="qt-${q.id}">${n}. ${code(fill(esc(q.question)))} <span class="mut small">${ok ? profile.solvedXp[q.id] : q.xp} XP</span></div>
+    ${ok ? `<div class="good" tabindex="-1">${icon('checkmark', 14)}${x.solved}</div>${q.why ? `<div class="why"><b>${x.whyTitle}</b> ${code(fill(esc(q.why)))}</div>` : ''}` : `<form><input class="fi" aria-labelledby="qt-${q.id}" aria-describedby="${[`qe-${q.id}`, ...q.hints.map((_, i) => `qh-${q.id}-${i}`)].join(' ')}" placeholder="${x.yourAnswer}" autocomplete="off" spellcheck="false">
+      <button class="btn">${x.check}</button>${q.hintCount === 1 && q.nextXp !== null ? `<button type="button" class="ghost hintbtn" title="${x.hintTitle}">${x.hint}</button>` : ''}</form><div class="err" id="qe-${q.id}" role="alert"></div>
+    ${q.hints.map((h, i) => `<div class="hint" id="qh-${q.id}-${i}">${q.hintCount > 1 ? `<b>${x.hintNames[i]}</b>` : ''}${code(fill(esc(h)))}</div>`).join('')}
     ${q.hintCount > 1 && q.nextXp !== null ? `<button type="button" class="link hintbtn">${x.hintMore(q.hints.length + 1, q.hintCount, q.nextXp === q.xp ? null : q.nextXp)}</button>` : ''}`}
   </div>`;
 }
@@ -341,17 +368,18 @@ async function showReview() {
     if (i >= items.length) return finish();
     const q = items[i];
     page('review', `${head(x.title, x.progress(i + 1, items.length))}<div class="q" data-task="${q.id}">
-      <p class="story mut small">${esc(q.room)}</p><div class="qtext">${code(esc(q.question))}</div>
-      ${shown ? `<div class="${shown.ok ? 'good' : 'err'}">${shown.ok ? `${icon('checkmark', 14)}${x.right}` : `${x.answerWas} ${code(esc(shown.answer))}`}</div>
-        ${shown.why ? `<div class="why"><b>${t().whyTitle}</b> ${code(esc(shown.why))}</div>` : ''}<p><button class="btn" id="rnext">${x.next}</button></p>`
+      <p class="story mut small">${esc(q.room)}</p><div class="qtext" id="rq">${code(esc(q.question))}</div>
+      ${shown ? `<div class="${shown.ok ? 'good' : 'err'}" id="rres">${shown.ok ? `${icon('checkmark', 14)}${x.right}` : `${x.answerWas} ${code(esc(shown.answer))}`}</div>
+        ${shown.why ? `<div class="why"><b>${t().whyTitle}</b> ${code(esc(shown.why))}</div>` : ''}<p><button class="btn" id="rnext" aria-describedby="rres">${x.next}</button></p>`
       : q.options ? `<div class="opts">${q.options.map((o, n) => `<button type="button" class="opt" data-o="${n}"><span class="mark">${n + 1}</span><span>${code(esc(o))}</span></button>`).join('')}</div>
         <p><button type="button" class="ghost" id="rshow">${x.show}</button> <span class="mut small">${x.keys(q.options.length)}</span></p>`
-      : `<form><input class="fi" placeholder="${t().yourAnswer}" autocomplete="off" spellcheck="false"><button class="btn">${t().check}</button>
-        <button type="button" class="ghost" id="rshow">${x.show}</button></form><div class="err"></div>`}</div>`);
+      : `<form><input class="fi" aria-labelledby="rq" aria-describedby="rerr" placeholder="${t().yourAnswer}" autocomplete="off" spellcheck="false"><button class="btn">${t().check}</button>
+        <button type="button" class="ghost" id="rshow">${x.show}</button></form><div class="err" id="rerr" role="alert"></div>`}</div>`);
     const card = $('#page .q');
     if (shown) { const n = $('#rnext'); n.onclick = () => { i++; ask(); }; n.focus(); return; }
     $('#rshow').onclick = async () => { const res = await lab.reviewShow(q.id); apply(res); ask({ ok: false, answer: res.answer, why: res.why }); };
     if (q.options) {
+      focusText($('#rq'));
       // A wrong pick is a miss: the right answer is shown and the question comes back tomorrow.
       $$('#page .opt').forEach((b) => {
         b.onclick = async () => {
@@ -406,7 +434,7 @@ async function flushNote() {
 function notesPanel(r) {
   const x = t(), n = profile.notes?.[r.id];
   return `<section class="card notes"><div class="between"><b>${icon('note', 16)}${x.notesTitle}</b><span class="mut small" id="notestate">${n ? x.noteSaved(new Date(n.at).toLocaleString(settings.lang, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })) : x.notesEmpty}</span></div>
-    <textarea class="fi" id="notetext" spellcheck="false" maxlength="20000" placeholder="${esc(x.notesPh)}">${esc(n?.text || '')}</textarea></section>`;
+    <textarea class="fi" id="notetext" aria-label="${esc(x.notesTitle)}" spellcheck="false" maxlength="20000" placeholder="${esc(x.notesPh)}">${esc(n?.text || '')}</textarea></section>`;
 }
 
 function roomPane() {
@@ -418,7 +446,7 @@ function roomPane() {
     const input = c.querySelector('input');
     if (input) { typed[c.dataset.task] = input.value; errors[c.dataset.task] = c.querySelector('.err').textContent; }
   });
-  const scroll = $('#roomtasks').scrollTop;
+  const scroll = $('#roomtasks').scrollTop, back = keepFocus($('#roomtasks'));
   const ta = $('#notetext'), keep = ta && ta.dataset.room === roomId
     ? { text: ta.value, focus: document.activeElement === ta, a: ta.selectionStart, b: ta.selectionEnd, state: $('#notestate').textContent } : null;
 
@@ -434,7 +462,7 @@ function roomPane() {
     const body = s.tasks.map((q) => question(q, ++n, fill)).join('');
     return `<section class="acc ${open ? 'open' : ''} ${now ? 'now' : all ? '' : 'todo'}"><button class="acchead" data-section="${i}" aria-expanded="${open}">
       ${mark(i + 1, all ? 'ok' : now ? 'now' : '', 's')}<span class="ltext"><span class="t">${esc(s.title)}</span><span class="d">${all ? x.taskDone : `${done(s.tasks)}/${s.tasks.length} ${x.tasksWord}`}</span></span>${icon(open ? 'chevron-up' : 'chevron-down', 16)}</button>
-      <div class="accbody" ${open ? '' : 'hidden'}><div class="learnbox ${theoryOpen.has(i) ? 'open' : ''}"><button type="button" class="learnhead" data-theory="${i}">${icon('note', 16)}<span>${x.theoryTitle}</span><span class="sp"></span>${icon(theoryOpen.has(i) ? 'chevron-up' : 'chevron-down', 16)}</button><div class="theory" ${theoryOpen.has(i) ? '' : 'hidden'}>${fill(s.text)}</div></div>${body}</div></section>`;
+      <div class="accbody" ${open ? '' : 'hidden'}><div class="learnbox ${theoryOpen.has(i) ? 'open' : ''}"><button type="button" class="learnhead" data-theory="${i}" aria-expanded="${theoryOpen.has(i)}">${icon('note', 16)}<span>${x.theoryTitle}</span><span class="sp"></span>${icon(theoryOpen.has(i) ? 'chevron-up' : 'chevron-down', 16)}</button><div class="theory" ${theoryOpen.has(i) ? '' : 'hidden'}>${fill(s.text)}</div></div>${body}</div></section>`;
   }).join('')}</div>` + notesPanel(r) + (done(r.tasks) === r.tasks.length ? finished(r) : '');
   const note$ = $('#notetext');
   note$.dataset.room = roomId;
@@ -490,6 +518,7 @@ function roomPane() {
     const hb = card.querySelector('.hintbtn');
     if (hb) hb.onclick = async () => { apply(await lab.hint(id)); roomPane(); paint(); };
   });
+  if (document.activeElement !== note$) back?.();
   paint();
 }
 
@@ -514,6 +543,7 @@ function openRoom(id) {
   theoryOpen = new Set(r.sections.map((_, i) => i));
   $('#roompane').innerHTML = '';
   shell(); roomPane();
+  focusText($('#roomhead h1'));
   $('#roomtasks').scrollTop = 0;
   LabPane.show(true, id);
 }
@@ -626,7 +656,7 @@ async function showSettings() {
   const choice = (key, options) => `<div class="seg">${options.map(([v, l]) => `<button type="button" data-set="${key}" data-val="${v}" class="${settings[key] === v ? 'on' : ''}" aria-pressed="${settings[key] === v}">${esc(l)}</button>`).join('')}</div>`;
   const row = (title, desc, control, more = '') => `<div class="setting"><span class="ltext"><span class="t">${title}</span><span class="d">${desc}</span></span>${control}${more}</div>`;
   const group = (title, rows) => `<section class="group"><div class="grouphead up">${title}</div><div class="rows">${rows}</div></section>`;
-  const backup = row(x.backup, x.backupNote, `<span class="acts"><button class="ghost mid" id="export">${x.exportBtn}</button><button class="ghost mid" id="import">${x.importBtn}</button></span>`, '<span class="err" id="perr"></span>');
+  const backup = row(x.backup, x.backupNote, `<span class="acts"><button class="ghost mid" id="export">${x.exportBtn}</button><button class="ghost mid" id="import">${x.importBtn}</button></span>`, '<span class="small" id="perr" role="status"></span>');
   page('settings', `${head(x.settings, x.settingsSub)}
     ${group(x.general,
       row(x.language, x.languageHint, choice('lang', [['pl', 'Polski'], ['en', 'English']]))
@@ -647,13 +677,13 @@ async function showSettings() {
       + row(x.rankSetting, x.globalJoinText, `<button type="button" class="switch ${settings.ranking ? 'on' : ''}" role="switch" aria-checked="${settings.ranking}" aria-label="${x.rankSetting}" data-set="ranking" data-val="${!settings.ranking}"></button>`)
       + row(x.password, x.cloudAccount, `<button class="ghost mid" id="openpass">${x.changePass}</button>`,
         `<form id="passform" class="inline" hidden>${passInput('oldpass', 'current-password', x.oldPass)}
-          ${passInput('newpass', 'new-password', x.auth.passHint)}<button class="btn">${x.changePass}</button></form><span class="small" id="passerr" role="status"></span>`)
+          ${passInput('newpass', 'new-password', x.auth.passHint, x.newPass)}<button class="btn">${x.changePass}</button></form><span class="small" id="passerr" role="status"></span>`)
       + row(x.syncLabel, syncDesc(), `<button class="ghost mid" id="syncnow">${x.syncNow}</button>`)
       + backup
       + row(x.sessionWord, x.signedIn, `<button class="ghost mid" id="logout">${icon('logout', 16)}${x.logout}</button>`))}
     <div class="foot">${profile.guest ? '' : `<button class="link" id="opendel">${x.deleteAccount}</button>
       <form id="delform" class="inline" hidden>${passInput('delpass', 'current-password', x.password)}<button class="ghost" style="color:var(--danger)">${x.deleteAccount}</button></form>
-      <span class="err" id="delerr"></span>`}<span class="mut small">${esc(x.version(version))}</span></div>`);
+      <span class="err" id="delerr" role="alert"></span>`}<span class="mut small">${esc(x.version(version))}</span></div>`);
   $('#page').scrollTop = scroll;
   $$('[data-set]').forEach((b) => { b.onclick = async () => {
     const raw = b.dataset.val;
@@ -664,11 +694,13 @@ async function showSettings() {
   const unfold = (btn, form, field) => { $(btn).onclick = () => { $(form).hidden = !$(form).hidden; if (!$(form).hidden) $(field).focus(); }; };
   if (!profile.guest) unfold('#openpass', '#passform', '#oldpass');
   if (!profile.guest) unfold('#opendel', '#delform', '#delpass');
-  $('#export').onclick = () => lab.exportProfile();
+  const said = (res, good) => { const e = $('#perr'); e.className = `small ${res.error ? 'err' : 'good'}`; e.textContent = res.error ? errorText(res.error) : good; };
+  $('#export').onclick = async () => { const res = await lab.exportProfile(); if (res && $('#perr')) said(res, t().exported(res.file)); };
   $('#import').onclick = async () => {
     const res = await lab.importProfile();
-    if (res.error) { $('#perr').textContent = errorText(res.error); return; }
-    apply(res); showProfile();
+    if (!res) return; // cancelled
+    if (!res.error) { apply(res); showSettings(); }
+    if ($('#perr')) said(res, t().imported);
   };
   if (profile.guest) $('#mkaccount').onclick = openAccount;
   else $('#syncnow').onclick = async () => { const r = await lab.sync(); setSync(r && r.sync ? r.sync : 'synced'); if (view === 'settings') showSettings(); };
@@ -707,11 +739,13 @@ function tour() {
     $('#tourskip').textContent = x.tourSkip;
     $('#tourskip').hidden = last;
   };
-  const close = async () => { $('#tour').hidden = true; apply(await lab.onboarded()); };
+  const close = async () => { $('#tour').hidden = true; $('#app').inert = false; focusText($('#page h1')); apply(await lab.onboarded()); };
   $('#tournext').onclick = () => { if (i === t().tour.length - 1) close(); else { i++; step(); } };
   $('#tourskip').onclick = close;
   step();
   $('#tour').hidden = false;
+  $('#app').inert = true; // Tab stays in the tour
+  $('#tournext').focus();
 }
 
 function enter() {
@@ -835,7 +869,7 @@ const strengthHtml = (pw) => {
 };
 
 // A password field with a button that shows the text.
-const passInput = (id, auto, ph = '') => `<span class="passbox"><input class="fi" id="${id}" type="password" autocomplete="${auto}" placeholder="${ph}" spellcheck="false" required><button type="button" class="eye" data-eye="${id}" aria-pressed="false">${t().showPass}</button></span>`;
+const passInput = (id, auto, ph = '', label = ph) => `<span class="passbox"><input class="fi" id="${id}" type="password" autocomplete="${auto}" placeholder="${ph}" ${label ? `aria-label="${label}"` : ''} spellcheck="false" required><button type="button" class="eye" data-eye="${id}" aria-pressed="false" aria-controls="${id}">${t().showPass}</button></span>`;
 document.addEventListener('click', (e) => {
   const b = e.target.closest?.('[data-eye]');
   if (!b) return;
@@ -872,7 +906,7 @@ function renderAuth() {
       ${emailField}
       <div class="field"><label for="anick">${a.nick}</label><input class="fi" id="anick" autocomplete="off" spellcheck="false" maxlength="20" required></div>
       <div class="field"><label for="apass">${a.password}</label>${passInput('apass', 'new-password')}<div class="pwrap">${strengthHtml('')}</div></div>
-      <div class="field"><span class="label">${a.yourLevel}</span><div class="seg wide">${['zero', 'basic', 'adv'].map((k) => `<button type="button" data-tier="${k}" class="${authTier === k ? 'on' : ''}">${esc(x.tierPick[k])}</button>`).join('')}</div></div>
+      <div class="field"><span class="label">${a.yourLevel}</span><div class="seg wide">${['zero', 'basic', 'adv'].map((k) => `<button type="button" data-tier="${k}" class="${authTier === k ? 'on' : ''}" aria-pressed="${authTier === k}">${esc(x.tierPick[k])}</button>`).join('')}</div></div>
       ${err}<button class="btn" type="submit">${a.createAccount}</button>
       <button type="button" class="link" id="aswitch">${a.haveAccount}</button>${guest}${langs}</form>`;
   } else if (authMode === 'verify') {
