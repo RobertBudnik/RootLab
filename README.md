@@ -33,12 +33,12 @@ The app checks these conditions itself and tells you what is missing.
 The easiest way is one command in Terminal. It downloads the latest release from GitHub, checks its SHA-256 checksum, installs RootLab in Applications and opens it:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/RobertBudnik/try_hack_me_for_beginners/main/scripts/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/RobertBudnik/RootLab/main/scripts/install.sh | bash
 ```
 
 RootLab installed this way opens at once, with no need to visit System Settings. The app is not signed with an Apple certificate, but macOS asks for permission only when a file was downloaded with a browser.
 
-You can also download the `.dmg` file from the [latest release](https://github.com/RobertBudnik/try_hack_me_for_beginners/releases/latest) and drag RootLab to Applications. In that case you have to allow the app the first time: System Settings → Privacy & Security → “Open Anyway”.
+You can also download the `.dmg` file from the [latest release](https://github.com/RobertBudnik/RootLab/releases/latest) and drag RootLab to Applications. In that case you have to allow the app the first time: System Settings → Privacy & Security → “Open Anyway”.
 
 When you click **Download and prepare**, RootLab downloads [Lima](https://lima-vm.io) and builds the base machines in the background. It does not download them before that. Depending on your connection, this takes from about 15 minutes to an hour. You can already read the rooms during that time. Later the lab starts in less than 20 seconds.
 

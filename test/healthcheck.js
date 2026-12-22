@@ -289,6 +289,13 @@ endpoint('chmura.zapis-bez-kolumny-reviews', async () => {
   c.call = async () => { throw new Error('inny błąd'); };
   await assert.rejects(() => c.saveProgress('t', 'u1', {}), /inny błąd/);
 });
+endpoint('repo.jedna-nazwa', () => {
+  // The updater and the installer accept files only from this address, so one old name stops the updates.
+  const read = (f) => require('fs').readFileSync(require('path').join(__dirname, '..', f), 'utf8');
+  const names = ['lab/updater.js', 'scripts/install.sh', 'scripts/setup-mac.sh', 'scripts/release.sh'].map((f) => read(f).match(/REPO ?= ?'?([\w.-]+\/[\w.-]+)/)[1]);
+  assert.deepStrictEqual([...new Set(names)], ['RobertBudnik/RootLab']);
+  assert(read('README.md').includes(`raw.githubusercontent.com/${names[0]}/main/scripts/install.sh`));
+});
 endpoint('teksty.bez-martwych', () => {
   const fs = require('fs'), path = require('path'), vm = require('vm');
   const read = (f) => fs.readFileSync(path.join(__dirname, '..', 'src', f), 'utf8');

@@ -1,11 +1,11 @@
 #!/bin/bash
 # Installs or updates RootLab in the Applications folder from the latest GitHub release:
-#   curl -fsSL https://raw.githubusercontent.com/RobertBudnik/try_hack_me_for_beginners/main/scripts/install.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/RobertBudnik/RootLab/main/scripts/install.sh | bash
 # A file downloaded with curl does not get the quarantine mark (only browsers add it),
 # so RootLab opens without “Open Anyway” in System Settings.
 set -euo pipefail
 
-REPO=RobertBudnik/try_hack_me_for_beginners
+REPO=RobertBudnik/RootLab
 DEST=/Applications/RootLab.app
 step() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
 stop() { printf '\n\033[31m✗ %s\033[0m\n' "$*" >&2; exit 1; }

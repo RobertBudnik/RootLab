@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-REPO=RobertBudnik/try_hack_me_for_beginners
+REPO=RobertBudnik/RootLab
 step() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
 stop() { printf '\n\033[31m✗ %s\033[0m\n' "$*" >&2; exit 1; }
 
