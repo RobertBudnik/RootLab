@@ -6,7 +6,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-REPO=RobertBudnik/try_hack_me_for_beginners
+REPO=RobertBudnik/RootLab
 step() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
 ok() { printf '    ✓ %s\n' "$*"; }
 stop() { printf '\n\033[31m✗ %s\033[0m\n' "$*" >&2; exit 1; }
@@ -54,7 +54,7 @@ ok "git uses the gh sign-in"
 step "Git repository"
 if [ -d .git ]; then ok "found ($(pwd))"; else
   # A folder from an unpacked ZIP has no history, so you cannot pull changes or make a release in it.
-  dest="$HOME/try_hack_me_for_beginners"
+  dest="$HOME/RootLab"
   [ -e "$dest" ] && stop "This folder is an unpacked ZIP, and $dest already exists. Go there (cd $dest) and run the script again."
   gh repo clone "$REPO" "$dest"
   cd "$dest"

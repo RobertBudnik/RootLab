@@ -13,7 +13,7 @@ const { Readable, Transform } = require('stream');
 const { pipeline } = require('stream/promises');
 
 const run = promisify(execFile);
-const REPO = 'RobertBudnik/try_hack_me_for_beginners';
+const REPO = 'RobertBudnik/RootLab';
 const APP_ID = 'pl.rootlab.app';
 // ROOTLAB_RELEASES_URL replaces the source only for tests (a local server with a release).
 const FEED = process.env.ROOTLAB_RELEASES_URL || `https://api.github.com/repos/${REPO}/releases/latest`;
