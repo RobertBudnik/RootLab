@@ -104,7 +104,26 @@ const schedule = (u, id, right, now = Date.now()) => {
   return box;
 };
 const shuffle = (list) => { const a = [...list]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const GUEST = 'guest'; // the id of someone who learns without an account
 const pick = (lang, v) => (v && typeof v === 'object' && !Array.isArray(v) && ('pl' in v || 'en' in v) ? (v[lang] || v.pl) : v);
+
+// Compares an answer the way a teacher would: the content counts, not the way it was typed. Ignored are
+// letter case, Polish accents, extra spaces, quotes around the answer, a full stop at the end, a slash at the
+// end of a path, and the dashes and quotes that macOS changes on its own.
+const plain = (v) => {
+  const s = String(v).normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/ł/g, 'l')
+    .replace(/[‘’‚′]/g, "'").replace(/[“”„″]/g, '"').replace(/—/g, '--').replace(/[‐‑‒–−]/g, '-').replace(/\s+/g, ' ').trim();
+  const bare = s.replace(/^(["'`])(.*)\1$/, '$2').trim().replace(/(.)[.,;]+$/, '$1').trim();
+  return bare.replace(/(.)\/$/, '$1');
+};
+function sameAnswer(given, answer) {
+  const g = plain(given), a = plain(answer);
+  if (!g) return false;
+  if (g === a) return true;
+  // A number: “1 056”, “port 22” and “22/tcp” (as nmap prints it) are fine too.
+  if (/^\d+$/.test(a)) return (/^\d{1,3}(?: \d{3})+$/.test(g) ? g.replace(/ /g, '') : g.replace(/^port /, '').replace(/\/tcp$/, '')) === a;
+  return /^pa\{/.test(a) && g.replace(/ /g, '') === a; // a flag copied with a space or a line break
+}
 
 // Deterministic, non-destructive merge of a remote snapshot into a local one.
 // Rules (also stated in the PR): solved = union, higher XP per task wins; hints = max
@@ -167,6 +186,9 @@ class Progress {
     this.queued = !!queued;
   }
 
+  get guest() { return this.user?.id === GUEST; }
+  loadGuest() { this.load({ id: GUEST, nick: GUEST }, null); }
+
   get hasCache() { return !!this.user; }
   get cachedUser() { return this.user ? { id: this.user.id, nick: this.user.name } : null; }
 
@@ -192,9 +214,10 @@ class Progress {
   // Reconcile a cloud row into the in-memory user (same account). Marks the result as
   // queued so the merged state is pushed back up.
   merge(authUser, row) {
-    if (!this.user || this.user.id !== authUser.id) return this.load(authUser, row);
+    if (!this.user || (this.user.id !== authUser.id && !this.guest)) return this.load(authUser, row);
+    // A guest who signs in takes the progress along to the account.
     const merged = mergeData(this.snapshot(), row || {});
-    this.user = { id: this.user.id, name: authUser.nick || this.user.name, ...merged };
+    this.user = { id: authUser.id, name: authUser.nick || this.user.name, ...merged };
     this.updatedAt = Date.now();
     this.queued = true;
     this.dirty = true;
@@ -273,7 +296,7 @@ class Progress {
     const next = RANKS.findIndex((min) => min > xp);
     return {
       name: u.name, xp, streak: streak(u), week: week(u), tier: u.tier || 'zero',
-      rank: rankOf(xp), rankXp: RANKS[rankOf(xp)], onboarded: !!u.onboarded, stats: stats(u), skipped: u.skipped || [],
+      rank: rankOf(xp), rankXp: RANKS[rankOf(xp)], rankSteps: RANKS, onboarded: !!u.onboarded, stats: stats(u), skipped: u.skipped || [],
       notes: liveNotes(u.notes), reviewDue: reviewDue(u).length,
       badges: badges.earned(u, { rooms: ROOMS, paths: MAP_PATHS, streak: streak(u), xp }),
       next: next > 0 ? { xp: RANKS[next], rank: next } : null,
@@ -318,8 +341,7 @@ class Progress {
     const u = this.user;
     const task = TASKS.get(id);
     if (!u || !task) return { ok: false };
-    const given = String(text).trim().toLowerCase();
-    if (!task.answers.some((a) => a.trim().toLowerCase() === given)) return { ok: false };
+    if (!task.answers.some((a) => sameAnswer(text, a))) return { ok: false };
     if (u.solved[id]) return { ok: true, xp: 0 };
     const xp = xpAfter(task, task.room.level, shown(u, task));
     u.solved[id] = { xp, at: Date.now() };
@@ -352,8 +374,7 @@ class Progress {
     }
     const task = TASKS.get(id);
     if (!u || !task || !u.solved[id] || !reviewable(task)) return { ok: false };
-    const given = String(text).trim().toLowerCase();
-    if (!task.answers.some((a) => a.trim().toLowerCase() === given)) return { ok: false };
+    if (!task.answers.some((a) => sameAnswer(text, a))) return { ok: false };
     const box = schedule(u, id, true);
     this.activity();
     return { ok: true, box, why: pick(lang, task.why) };
@@ -388,4 +409,4 @@ class Progress {
   }
 }
 
-module.exports = { Progress, TASKS, streak, stats, day, activeDays, rankOf, mergeData };
+module.exports = { Progress, TASKS, streak, stats, day, activeDays, rankOf, mergeData, sameAnswer };

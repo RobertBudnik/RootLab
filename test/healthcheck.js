@@ -289,6 +289,53 @@ endpoint('chmura.zapis-bez-kolumny-reviews', async () => {
   c.call = async () => { throw new Error('inny błąd'); };
   await assert.rejects(() => c.saveProgress('t', 'u1', {}), /inny błąd/);
 });
+endpoint('teksty.bez-martwych', () => {
+  const fs = require('fs'), path = require('path'), vm = require('vm');
+  const read = (f) => fs.readFileSync(path.join(__dirname, '..', 'src', f), 'utf8');
+  const code = ['app.js', 'labpane.js', 'index.html'].map(read).join('\n');
+  // Both languages are plain objects in i18n.js; keys of `errors` come from the main process, so they are skipped.
+  const box = { window: {} };
+  vm.createContext(box);
+  const name = read('i18n.js').match(/(\w+)\s*=\s*\{\s*pl: \{/)[1];
+  const texts = vm.runInContext(`${read('i18n.js')}\n;(typeof ${name} === 'undefined' ? window.${name} : ${name})`, box);
+  assert.deepStrictEqual(Object.keys(texts.pl).sort(), Object.keys(texts.en).sort(), 'PL i EN mają te same klucze');
+  const dead = Object.keys(texts.pl).filter((k) => !new RegExp(`\\b${k}\\b`).test(code));
+  assert(!dead.length, `nieużywane teksty: ${dead.join(', ')}`);
+});
+endpoint('odpowiedzi.wyrozumiale-sprawdzanie', () => {
+  const { sameAnswer: same, TASKS } = require('../lab/store');
+  for (const [g, a] of [['  PORT 22 ', '22'], ['22/tcp', '22'], ['1 056', '1056'], ['22.', '22'], ['–sn', '-sn'], ['"KowalskiWeb/1.3"', 'KowalskiWeb/1.3'], ['/backup/', '/backup'],
+    ['/var/log/zdalne', '/var/log/zdalne/'], ['slabe  haslo', 'słabe hasło'], ['`Zima2025!`', 'Zima2025!'], ['PA{abc_ def}', 'PA{abc_def}'], ['zarzad', 'zarząd'], ['10.20.30.40.', '10.20.30.40']]) assert(same(g, a), `${g} = ${a}`);
+  for (const [g, a] of [['', '0'], ['.', '0'], ['/', '/backup'], ['221', '22'], ['2 2', '22'], ['22 23', '22'], ['Zima2025', 'Zima2025!'], ['PA{abcdef}', 'PA{abc_def}'], ['backup', '/backup'], ['sn', '-sn'], ['10.20.30.4', '10.20.30.40']]) assert(!same(g, a), `${g} ≠ ${a}`);
+  for (const t of TASKS.values()) for (const a of t.answers) assert(same(a, a), `${t.id}: ${a}`);
+});
+endpoint('postep.gosc-przechodzi-na-konto', () => {
+  const s = new Progress(tmp());
+  s.loadGuest(); assert(s.guest);
+  const [a, b] = rooms[0].tasks;
+  s.answer(a.id, [a.answers].flat()[0]); s.note(rooms[0].id, 'notatka');
+  assert(new Progress(path.dirname(s.file)).guest, 'gość przetrwał restart');
+  s.merge({ id: 'u1', nick: 'ola' }, { solved: { [b.id]: { xp: 10, at: 1 } }, tier: 'adv' });
+  assert(!s.guest); assert.strictEqual(s.user.id, 'u1'); assert.strictEqual(s.user.name, 'ola');
+  assert(s.user.solved[a.id] && s.user.solved[b.id], 'postępy gościa i konta razem');
+  assert.strictEqual(s.user.tier, 'adv'); assert(s.queued, 'połączone postępy czekają na wysłanie');
+  s.merge({ id: 'u2', nick: 'jan' }, null);
+  assert.deepStrictEqual(s.user.solved, {}, 'postępy jednego konta nie przechodzą na drugie');
+});
+endpoint('lab.zgoda-na-pobieranie', async () => {
+  assert.strictEqual(new Settings(tmp(), 'pl').data.labDownload, false, 'bez zgody nic się nie pobiera');
+  const ipc = fs.readFileSync(path.join(__dirname, '..', 'lab', 'ipc.js'), 'utf8');
+  assert(/if \(settings\.data\.labDownload && /.test(ipc), 'budowa w tle tylko po zgodzie');
+  const l = new Lab({ dataDir: tmp(), scenarioDir: path.join(__dirname, '..', 'lab', 'scenarios', 'poligon') });
+  const steps = []; l.on('change', () => { if (l.step && steps[steps.length - 1] !== l.step.key) steps.push(l.step.key); });
+  l.preflight = async () => ({ ok: true, built: false, limactl: null });
+  l.limaBin = () => '/x'; l.find = async () => null; l.remove = async () => {}; l.template = async () => 'x';
+  l.limactl = async () => ({ code: 0, stdout: '' }); l.shell = async () => ({ code: 0, stdout: '' });
+  l.installLima = async () => { l.setStep('lima'); };
+  await l.prepare();
+  const pane = fs.readFileSync(path.join(__dirname, '..', 'src', 'labpane.js'), 'utf8').match(/STEPS = \[([^\]]+)\]/)[1].match(/\w+/g);
+  assert.deepStrictEqual(steps, pane, 'panel pokazuje kroki w kolejności budowy'); assert.strictEqual(l.step, null, 'po budowie nie ma kroku');
+});
 endpoint('lab.ostrzezenia-przed-koncem', async () => {
   const l = new Lab({ dataDir: tmp(), scenarioDir: path.join(__dirname, '..', 'lab', 'scenarios', 'poligon') });
   const warns = []; let destroyed = 0;
@@ -484,6 +531,8 @@ endpoint('ipc.akcje-uzytkownika', () => {
     calls['user:onboarded'](ev);
     assert.deepStrictEqual(calls['user:note'](ev, rooms[0].id, 'x'), { ok: true });
     calls['placement:submit'](ev, {});
+    assert.strictEqual(calls['auth:guest'](ev).stage, 'login', 'tryb gościa nie nadpisuje postępów konta');
+    assert.strictEqual(calls['user:get'](ev).profile.name, 'test');
   } finally { process.env.HOME = home; }
 });
 

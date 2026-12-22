@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld('lab', {
   zoom: (factor) => webFrame.setZoomFactor(Math.min(1.5, Math.max(1, Number(factor) || 1))),
   // Cloud authentication (Supabase Auth, email + 6-digit email code).
   boot: () => ipcRenderer.invoke('auth:boot'),
+  guest: () => ipcRenderer.invoke('auth:guest'),
   signUp: (email, pass, nick, tier) => ipcRenderer.invoke('auth:signup', email, pass, nick, tier),
   verifyEmail: (email, code) => ipcRenderer.invoke('auth:verify', email, code),
   resendCode: (email) => ipcRenderer.invoke('auth:resend', email),
@@ -42,6 +43,7 @@ contextBridge.exposeInMainWorld('lab', {
   browser: (port) => ipcRenderer.invoke('lab:browser', port),
   preflight: () => ipcRenderer.invoke('lab:preflight'),
   state: () => ipcRenderer.invoke('lab:state'),
+  prepare: () => ipcRenderer.invoke('lab:prepare'),
   start: () => ipcRenderer.invoke('lab:start'),
   soc: () => ipcRenderer.invoke('lab:soc'),
   extend: () => ipcRenderer.invoke('lab:extend'),

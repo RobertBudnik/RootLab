@@ -7,12 +7,19 @@ window.LabPane = (() => {
   let st = { phase: 'idle', log: [] }, pre, visible = false, listener = () => {};
   let tabs = [], active = null, nextId = 1, fontSize = DEFAULT_FONT;
   // Only these rooms need a website, so only they get the buttons (target ports).
-  const ROOM_SITES = { http: [8000], enum: [8000], sesje: [8000], pliki: [8000], sqli: [8000], dvwa: [8000, 80], przegladarka: [8000], 'logi-centralne': [8000] };
-  const SITE_NAMES = { 8000: 'company', 80: 'dvwa' };
+  const ROOM_SITES = { http: [8000], enum: [8000], sesje: [8000], pliki: [8000], sqli: [8000], dvwa: [8000, 80], przegladarka: [8000], 'logi-centralne': [8000], 'lata-sqli': [8001] };
+  const SITE_NAMES = { 8000: 'company', 80: 'dvwa', 8001: 'shop' };
   let room = null;
 
   let lastActivity = 0;
   const active30 = () => { if (Date.now() - lastActivity > 30000) { lastActivity = Date.now(); lab.activity(); } };
+
+  // The terminal takes its colours from style.css, also after a theme change.
+  const colours = () => {
+    const css = getComputedStyle(document.documentElement), v = (n) => css.getPropertyValue(n).trim();
+    return { background: v('--term-bg'), foreground: v('--term-ink'), cursor: v('--term-ink'), selectionBackground: '#0F4A85', brightBlack: v('--term-secondary'), blue: '#4DA3FF', brightBlue: '#8CC6FF' };
+  };
+  document.addEventListener('themechange', () => tabs.forEach((t) => { t.term.options.theme = colours(); }));
 
   // ---- terminal tabs ----
   function makeTab() {
@@ -20,7 +27,7 @@ window.LabPane = (() => {
     const el = document.createElement('div');
     el.className = 'tpane';
     $('#xterm').append(el);
-    const term = new Terminal({ fontFamily: 'ui-monospace, Menlo, monospace', fontSize, cursorBlink: true, theme: { background: '#1D1D1F', foreground: '#F5F5F7', cursor: '#F5F5F7', selectionBackground: '#0F4A85', brightBlack: '#9E9EA8', blue: '#4DA3FF', brightBlue: '#8CC6FF' } });
+    const term = new Terminal({ fontFamily: 'ui-monospace, Menlo, monospace', fontSize, cursorBlink: true, theme: colours() });
     const fit = new FitAddon.FitAddon(), search = new SearchAddon.SearchAddon();
     term.loadAddon(fit); term.loadAddon(search);
     term.open(el);
@@ -147,18 +154,38 @@ window.LabPane = (() => {
     $('#labwarnbtn').textContent = L().extend;
   }
 
+  // The machines are not built yet: the first start needs a download, so the user has to agree first.
+  const needsBuild = () => !!pre && !(pre.built && pre.limactl);
+
+  // The build as three steps, with the time of the current one and the download percent when Lima reports it.
+  const STEPS = ['lima', 'target', 'attacker'];
+  function buildSteps() {
+    const l = L(), at = STEPS.indexOf(st.step?.key), show = st.phase === 'building' && at >= 0;
+    $('#labsteps').hidden = !show;
+    if (!show) return;
+    const pct = st.log.slice(-3).join(' ').match(/(\d{1,3})(?:\.\d+)?\s?%/)?.[1];
+    const min = Math.floor((Date.now() - st.step.at) / 60000);
+    const html = `<b>${esc(l.buildTitle)}</b><ol>${STEPS.map((k, i) => {
+      const s = i < at ? 'done' : i === at ? 'now' : 'todo';
+      const extra = s === 'now' ? [pct && `${pct}%`, min ? l.buildMin(min) : ''].filter(Boolean).join(' · ') : s === 'done' ? l.buildDone : '';
+      return `<li class="${s}"${s === 'now' ? ' aria-current="step"' : ''}>${icon(s === 'done' ? 'checkmark' : s === 'now' ? 'arrow-right' : 'clock', 14)}<span>${esc(l.buildSteps[k])}</span><span class="mut small">${esc(extra)}</span></li>`;
+    }).join('')}</ol><div class="mut small">${esc(l.buildNote)}</div>`;
+    if ($('#labsteps').dataset.html !== html) { $('#labsteps').dataset.html = html; $('#labsteps').innerHTML = html; }
+  }
+
   function render() {
     const l = L(), running = st.phase === 'running';
     const busy = st.phase === 'building' || st.phase === 'starting' || st.phase === 'destroying';
-    $('#labstatus').textContent = running ? '' : l[st.phase] || '';
+    $('#labstatus').textContent = running ? window.T().labRunning : l[st.phase] || '';
+    $('#labdot').classList.toggle('on', running);
     $('#labip').innerHTML = running ? `<code>${esc(st.session.targetIp)}</code>${st.session.socIp ? ` <span class="mut small">SOC</span> <code>${esc(st.session.socIp)}</code>` : ''}` : '';
-    $('#labstart').textContent = l.start;
+    $('#labstart').textContent = needsBuild() ? l.prepare : l.start;
     $('#labextend').textContent = l.extend;
-    $('#labkill').textContent = l.kill;
+    $('#labkill').textContent = st.preparing ? l.stop : l.kill;
     $('#labstart').hidden = st.phase !== 'idle';
     $('#labtools').hidden = !running;
     renderSites(l, running);
-    $('#labkill').hidden = !(running || (busy && !st.preparing && st.phase !== 'destroying'));
+    $('#labkill').hidden = !(running || (busy && st.phase !== 'destroying'));
     $('#laberr').hidden = !st.error || busy;
     $('#labproblem').textContent = l.problem;
     $('#laberrtext').textContent = st.error || '';
@@ -170,19 +197,21 @@ window.LabPane = (() => {
       // Show the requirements only if something is missing. Otherwise the three first steps.
       $('#labreq').innerHTML = !pre.ok
         ? `<b>${esc(l.requirements)}</b>` + pre.checks.map((c) => `<div class="check ${c.ok ? '' : 'bad'}">${icon(c.ok ? 'checkmark' : 'close', 14)}${esc(c.label)}</div>`).join('')
-        : `<ol class="steps">${l.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>` + (pre.built ? '' : `<div class="mut small">${esc(l.firstRun)}</div>`);
+        : needsBuild() ? `<b>${esc(l.firstTitle)}</b><ul class="steps">${l.firstFacts.map((s) => `<li>${esc(s)}</li>`).join('')}</ul>`
+        : `<ol class="steps">${l.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>`;
       $('#labstart').disabled = !pre.ok;
     }
-    $('#termfind').placeholder = l.find;
-    $('#termprev').title = l.prev; $('#termnext').title = l.next; $('#termclose').title = l.closeFind;
+    $('#termfind').placeholder = l.find; $('#termfind').setAttribute('aria-label', l.find);
+    for (const [id, s] of [['prev', l.prev], ['next', l.next], ['close', l.closeFind]]) { $(`#term${id}`).title = s; $(`#term${id}`).setAttribute('aria-label', s); }
     $('#lablog').hidden = running;
     $('#xterm').hidden = !running;
     $('#termtabs').hidden = !running;
     if (!running) { $('#termsearch').hidden = true; if (tabs.length) closeAll(); }
     const lead = st.preparing ? `${l.background}\n\n` : '';
-    $('#lablog').textContent = lead + (st.log.length ? st.log.join('\n') : (pre?.ok && st.phase === 'idle' ? '' : l.hint));
+    $('#lablog').textContent = lead + (st.log.length ? st.log.join('\n') : (st.phase === 'idle' ? '' : l.hint));
     $('#lablog').scrollTop = 1e9;
     clock();
+    buildSteps();
     if (running && visible && !tabs.length) makeTab(); else renderTabs();
     listener(st);
   }
@@ -193,7 +222,7 @@ window.LabPane = (() => {
     $('#sitebar').innerHTML = !ports.length ? '' : `<span>${esc(l.siteTitle)}</span>` + ports.map((p) => {
       const url = running && st.sites?.[p];
       return `<button class="ghost small" data-port="${p}"${running ? '' : ' disabled'}>${esc(l[SITE_NAMES[p]])}${icon('external', 14)}</button>` +
-        (url ? `<code>${esc(new URL(url).host)}</code>` : '') + (p === 80 ? `<span class="mut small">${esc(l.training)}</span>` : '');
+        (url ? `<code>${esc(new URL(url).host)}</code>` : '') + (p === 80 ? `<span class="mut small">${esc(l.training)}</span>` : '') + (p === 8001 ? `<span class="small shopnote">${esc(l.shopNote)}</span>` : '');
     }).join('') + (running ? '' : `<span class="mut small">${esc(l.siteOff)}</span>`);
   }
 
@@ -204,12 +233,13 @@ window.LabPane = (() => {
   }
 
   const act = async (fn) => { const p = fn(); setTimeout(refresh, 150); st = await p; render(); };
-  $('#labstart').onclick = () => act(() => lab.start());
+  const prepare = () => act(() => lab.prepare());
+  $('#labstart').onclick = () => (needsBuild() ? prepare() : act(() => lab.start()));
   $('#labrepair').onclick = () => act(() => lab.repair(false));
   $('#labrebuild').onclick = () => act(() => lab.repair(true));
   $('#labextend').onclick = $('#labwarnbtn').onclick = async () => { st = await lab.extend(); render(); };
   $('#labkill').onclick = async () => {
-    if (!confirm(L().killConfirm)) return;
+    if (!confirm(st.preparing ? L().stopConfirm : L().killConfirm)) return;
     st = await lab.destroy(); render();
   };
   $('#sitebar').onclick = async (e) => {
@@ -221,18 +251,21 @@ window.LabPane = (() => {
     if (error) alert(error);
   };
   lab.onChange(refresh);
-  lab.onLog((l) => { st.log.push(l); const el = $('#lablog'); el.textContent += `\n${l}`; el.scrollTop = 1e9; });
+  lab.onLog((l) => { st.log.push(l); const el = $('#lablog'); el.textContent += `\n${l}`; el.scrollTop = 1e9; buildSteps(); });
   lab.onTermData(({ id, d }) => tabs.find((t) => t.id === id)?.term.write(d));
   lab.onTermExit((id) => {
     const tab = tabs.find((t) => t.id === id);
     if (tab) { tab.connected = false; tab.term.write(`\r\n${L().reconnect}\r\n`); }
   });
   new ResizeObserver(resize).observe($('#xterm'));
-  setInterval(clock, 1000);
+  setInterval(() => { clock(); if (st.phase === 'building') buildSteps(); }, 1000);
 
   return {
     refresh,
     render,
+    prepare,
+    // For the learn screen: the lab waits for the user's decision about the download.
+    waiting: () => st.phase === 'idle' && !st.error && !!pre?.ok && needsBuild(),
     setFont: (n) => setFont(n, false),
     onState(fn) { listener = fn; },
     show(on, id = null) { visible = on; room = id; render(); if (on) refresh().then(() => setTimeout(resize, 0)); },

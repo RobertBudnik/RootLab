@@ -6,7 +6,7 @@ const net = require('net');
 const path = require('path');
 
 // Port 80 on 127.0.0.1 needs administrator rights, so DVWA uses 8080.
-const SITES = [{ target: 8000, local: 8000 }, { target: 80, local: 8080 }];
+const SITES = [{ target: 8000, local: 8000 }, { target: 80, local: 8080 }, { target: 8001, local: 8001 }]; // 8001: the learner's own shop
 
 let tunnel = null, urls = null, pending = null;
 

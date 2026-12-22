@@ -1,6 +1,6 @@
 # RootLab
 
-A macOS app for learning penetration testing and SOC work from zero. Every room has a short lesson and tasks, and you find the answers on real virtual machines that the app sets up on your own Mac. There is no subscription. You need a free RootLab account, and your progress is saved in the cloud. The interface is in Polish and English. The room content is in Polish for now.
+A macOS app for learning penetration testing and SOC work from zero. Every room has a short lesson and tasks, and you find the answers on real virtual machines that the app sets up on your own Mac. There is no subscription. You can start without an account; with a free account your progress is saved in the cloud. The interface is in Polish and English. The room content is in Polish for now.
 
 ![A room with a running lab: tasks on the left, the attacker machine terminal on the right](docs/img/room-lab.png)
 
@@ -40,7 +40,7 @@ RootLab installed this way opens at once, with no need to visit System Settings.
 
 You can also download the `.dmg` file from the [latest release](https://github.com/RobertBudnik/try_hack_me_for_beginners/releases/latest) and drag RootLab to Applications. In that case you have to allow the app the first time: System Settings → Privacy & Security → “Open Anyway”.
 
-On the first start RootLab downloads [Lima](https://lima-vm.io) and builds the base machines in the background. Depending on your connection, this takes from about 15 minutes to an hour. You can already read the rooms during that time. Later the lab starts in less than 20 seconds.
+When you click **Download and prepare**, RootLab downloads [Lima](https://lima-vm.io) and builds the base machines in the background. It does not download them before that. Depending on your connection, this takes from about 15 minutes to an hour. You can already read the rooms during that time. Later the lab starts in less than 20 seconds.
 
 ## Updates
 
@@ -78,6 +78,7 @@ Available commands: `preflight`, `start`, `status`, `extend`, `soc`, `destroy`.
 - The machines run in Lima's `user-v2` network, without a bridge to Wi-Fi and without port forwarding. They are not visible from the local network.
 - A firewall on every machine lets traffic out only to the lab subnet, so you cannot attack anything on the internet from the lab. You have `sudo` on the attacker machine, so this block protects you from mistakes, not from someone who wants to get around it.
 - The target's websites (the company site and DVWA) open in your normal browser through an SSH tunnel on `127.0.0.1`. While the lab is running, every program on this Mac can connect to them.
+- In guest mode your progress stays on your Mac. It moves to your account when you create one or sign in.
 - Accounts are in our Supabase project. It stores your email, nickname, solved tasks, used hints, activity times and room notes, so that you can sign in on another Mac. Only you can read your progress and notes through the app's API. The password goes only to Supabase Auth, which stores a hash; the app keeps a sign-in token on your Mac.
 - Other players see your nickname, XP, number of tasks and streak on the leaderboard. You can turn this off in Settings → Account, which deletes your entry. Your nickname stays reserved for your account.
 - You can delete the account with all its data in Settings.
