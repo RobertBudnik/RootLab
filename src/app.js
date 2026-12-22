@@ -174,9 +174,9 @@ function tree(nodesOf, full) {
   const parts = paths.map((p) => ({ p, items: nodesOf(p) })).filter((y) => y.items.length);
   const trunk = parts.filter((y) => !y.p.requires), branches = parts.filter((y) => y.p.requires);
   const lock = branches.map((y) => locked(y.p)).find(Boolean);
-  const pick = full ? `<span class="treearrow"></span>${stage(x.pickTitle, lock ? x.lockedBy(Math.round(unlockShare * 100), lock.title) : x.pickDesc, lock ? `<button class="btn mid" id="treetest">${x.testStart}</button>` : '')}` : '';
-  return `<div class="tree"><div class="trunk">${trunk.map((y) => stage(y.p.title, y.p.desc) + list(y.items)).join('')}${branches.length ? pick : ''}</div>
-    ${branches.length ? `${trunk.length || full ? '<span class="stem"></span>' : ''}<div class="branches ${trunk.length || full ? '' : 'free'}" style="--n:${branches.length}">${branches.map((y) => `<section class="branch">
+  const pick = full ? `${stage(x.pickTitle, lock ? x.lockedBy(Math.round(unlockShare * 100), lock.title) : x.pickDesc, lock ? `<button class="btn mid" id="treetest">${x.testStart}</button>` : '')}` : '';
+  return `<div class="tree ${full ? '' : 'rooms'}"><div class="trunk">${trunk.map((y) => stage(y.p.title, y.p.desc) + list(y.items)).join('')}${branches.length ? pick : ''}</div>
+    ${branches.length ? `<div class="branches ${trunk.length || full ? '' : 'free'}" style="--n:${branches.length}">${branches.map((y) => `<section class="branch">
       <button class="bhead" data-path="${y.p.id}"><span class="t">${esc(y.p.title)}</span><span class="d">${x.career}: ${esc(x.careers[y.p.career])}</span></button>${list(y.items)}</section>`).join('')}</div>` : ''}</div>`;
 }
 
@@ -231,13 +231,13 @@ function showLearn() {
         <div class="small">${x.roomOf(np.rooms.findIndex((r) => r.id === next.id) + 1, np.rooms.length)} · ${esc(np.title)}</div></div>
         <button class="btn" data-room="${next.id}">${d ? x.continue : x.go}${icon('arrow-right', 14)}</button></div>`;
     })() : `<div class="card">${x.allDone}</div>`}
-    ${profile.reviewDue ? `<div class="banner"><div><div class="caps">${x.review.caps}</div><h2>${x.review.due(profile.reviewDue)}</h2>
-      <div class="small">${x.review.sub}</div></div><button class="btn" id="review">${x.review.start}${icon('arrow-right', 14)}</button></div>` : ''}
+    ${profile.reviewDue ? `<div class="card labcard reviewcard"><div class="grow"><h3>${x.review.due(profile.reviewDue)}</h3><p class="mut small">${x.review.sub}</p></div>
+      <button class="ghost" id="review">${x.review.start}</button></div>` : ''}
     ${labCard ? `<div class="card labcard"><div class="grow"><h3>${x.lab.firstTitle}</h3><p class="mut small">${x.lab.firstShort}</p></div><button class="btn" id="labprepare">${x.lab.prepare}</button></div>` : ''}
-    ${quickStats()}
     <div class="searchrow"><div class="search">${icon('magnifier', 16)}<input class="fi" id="search" type="search" placeholder="${x.searchPh}" value="${esc(filter.q)}" autocomplete="off" spellcheck="false"></div>
       <div class="pills">${['all', 'todo', 'done', 'notes'].map((m) => `<button type="button" class="pill" data-mode="${m}">${x.modes[m]}</button>`).join('')}</div></div>
     <section class="group"><h2>${x.roadmap}</h2>${note()}<div id="roadmap"></div></section>
+    ${quickStats()}
     <p class="mut small">${x.keysHint}</p>`);
   if (labCard) $('#labprepare').onclick = () => LabPane.prepare();
   const rb = $('#review'); if (rb) rb.onclick = showReview;
@@ -280,21 +280,26 @@ function showPath(id, module) {
 }
 
 // The Fundamentals test: one question per screen, the main process grades everything after the last one.
+// A started test is lost when the user leaves it, so ask first.
+let testStarted = false;
+const mayLeave = () => view !== 'placement' || !testStarted || confirm(t().testLeave);
 async function showPlacement(backTo) {
   const x = t(), qs = await lab.placement(), answers = {};
   let i = 0;
   const frame = (body) => {
     page('placement', `<div class="testtop"><div class="logo"><i></i><span>RootLab</span></div><button class="link" id="back">${x.testQuit}</button></div><div class="test">${body}</div>`);
-    $('#back').onclick = () => showPath(backTo);
+    $('#back').onclick = () => { if (mayLeave()) showPath(backTo); };
   };
   const submit = async () => {
     const res = await lab.placementSubmit(answers);
+    testStarted = false;
     apply(res);
     frame(`<h1>${res.passed ? x.testDone : x.testNotYet}</h1><p>${esc(res.passed ? x.testPassed(res.score, res.total) : x.testFailed(res.score, res.total, res.pass))}</p>
       <div>${res.passed ? `<button class="btn" id="pgo">${x.continue}</button>` : `<button class="btn" id="pagain">${x.testAgain}</button>`}</div>`);
     if ($('#pgo')) $('#pgo').onclick = () => showPath(backTo);
     if ($('#pagain')) $('#pagain').onclick = () => showPlacement(backTo);
   };
+  testStarted = false;
   const step = () => {
     const q = qs[i], last = i === qs.length - 1;
     frame(`<div><span class="caps accent">${x.testTitle} · ${x.questionOf(i + 1, qs.length)}</span>${bar(i + 1, qs.length)}</div>
@@ -302,7 +307,7 @@ async function showPlacement(backTo) {
       <form id="ptest" class="test"><div class="opts" role="radiogroup" aria-labelledby="qtitle">${q.options.map((o, n) => `<label class="opt"><input type="radio" name="q" value="${esc(o)}" ${answers[q.i] === o ? 'checked' : ''}><span class="mark">${'ABCDEFGH'[n]}</span><span>${esc(o)}</span></label>`).join('')}</div>
       <div class="testnav">${i ? `<button type="button" class="ghost" id="qprev">${x.prevQ}</button>` : '<span></span>'}<button class="btn" id="qnext">${last ? x.check : x.tourNext}</button></div></form>`);
     $('#qnext').disabled = !(q.i in answers);
-    $$('#ptest input').forEach((r) => { r.onchange = () => { answers[q.i] = r.value; $('#qnext').disabled = false; }; });
+    $$('#ptest input').forEach((r) => { r.onchange = () => { answers[q.i] = r.value; testStarted = true; $('#qnext').disabled = false; }; });
     if ($('#qprev')) $('#qprev').onclick = () => { i--; step(); };
     $('#ptest').onsubmit = (e) => { e.preventDefault(); if (last) { $('#qnext').disabled = true; submit(); } else { i++; step(); } };
   };
@@ -339,8 +344,8 @@ async function showReview() {
       <p class="story mut small">${esc(q.room)}</p><div class="qtext">${code(esc(q.question))}</div>
       ${shown ? `<div class="${shown.ok ? 'good' : 'err'}">${shown.ok ? `${icon('checkmark', 14)}${x.right}` : `${x.answerWas} ${code(esc(shown.answer))}`}</div>
         ${shown.why ? `<div class="why"><b>${t().whyTitle}</b> ${code(esc(shown.why))}</div>` : ''}<p><button class="btn" id="rnext">${x.next}</button></p>`
-      : q.options ? `<div class="opts">${q.options.map((o, n) => `<button type="button" class="opt" data-o="${n}">${code(esc(o))}</button>`).join('')}</div>
-        <p><button type="button" class="ghost" id="rshow">${x.show}</button></p>`
+      : q.options ? `<div class="opts">${q.options.map((o, n) => `<button type="button" class="opt" data-o="${n}"><span class="mark">${n + 1}</span><span>${code(esc(o))}</span></button>`).join('')}</div>
+        <p><button type="button" class="ghost" id="rshow">${x.show}</button> <span class="mut small">${x.keys(q.options.length)}</span></p>`
       : `<form><input class="fi" placeholder="${t().yourAnswer}" autocomplete="off" spellcheck="false"><button class="btn">${t().check}</button>
         <button type="button" class="ghost" id="rshow">${x.show}</button></form><div class="err"></div>`}</div>`);
     const card = $('#page .q');
@@ -350,6 +355,7 @@ async function showReview() {
       // A wrong pick is a miss: the right answer is shown and the question comes back tomorrow.
       $$('#page .opt').forEach((b) => {
         b.onclick = async () => {
+          $$('#page .opt').forEach((y) => { y.disabled = true; }); // one answer, also with fast key presses
           const res = await lab.reviewAnswer(q.id, q.options[b.dataset.o]);
           apply(res);
           if (res.ok) right++;
@@ -751,19 +757,26 @@ document.addEventListener('keydown', (e) => {
   if (el?.closest?.('.xterm, #lab')) return;
   const typing = el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable);
   if (e.metaKey && !e.shiftKey && !e.altKey && /^[1-4]$/.test(e.key)) {
-    e.preventDefault(); VIEWS[['learn', 'rank', 'profile', 'settings'][e.key - 1]](); return;
+    e.preventDefault(); if (mayLeave()) VIEWS[['learn', 'rank', 'profile', 'settings'][e.key - 1]](); return;
+  }
+  if (view === 'review' && !typing && !e.metaKey && !e.ctrlKey && !e.altKey && /^[1-9]$/.test(e.key)) {
+    const b = $(`#page .opt[data-o="${e.key - 1}"]`);
+    if (b) { e.preventDefault(); b.click(); }
+    return;
   }
   if ((e.key === '/' && !typing) || (e.metaKey && e.key.toLowerCase() === 'k')) {
     e.preventDefault();
+    if (!mayLeave()) return;
     if (view !== 'learn') showLearn();
     $('#search').focus(); $('#search').select(); return;
   }
   if (e.key !== 'Escape') return;
   if (el?.id === 'search' && filter.q) { filter.q = ''; el.value = ''; refreshSearch(); return; }
+  if (view === 'placement') { if (mayLeave()) showLearn(); return; }
   if (typing) { el.blur(); return; }
   if (view === 'room') { const p = pathOf(roomId); if (p) showPath(p.id); else showLearn(); }
   else if (view === 'stats') showProfile();
-  else if (view === 'path' || view === 'placement' || view === 'review') showLearn();
+  else if (view === 'path' || view === 'review') showLearn();
 });
 $$('#side nav button').forEach((b) => { b.onclick = () => VIEWS[b.dataset.view](); });
 $('#avatar').onclick = showProfile;
@@ -947,11 +960,10 @@ $('#syncitem').onclick = async () => { if (syncState === 'syncing') return; setS
 lab.onSync((s) => setSync(s));
 // Draws the same screen again with new data: the scroll position and the cursor in the search field stay.
 function redraw(show) {
-  const top = $('#page').scrollTop, left = $('#roadmap .tree')?.scrollLeft, s = $('#search');
+  const top = $('#page').scrollTop, s = $('#search');
   const cursor = s && document.activeElement === s ? [s.selectionStart, s.selectionEnd] : null;
   show();
   $('#page').scrollTop = top;
-  if (left !== undefined && $('#roadmap .tree')) $('#roadmap .tree').scrollLeft = left;
   if (cursor) { $('#search').focus({ preventScroll: true }); $('#search').setSelectionRange(...cursor); }
 }
 lab.onRefresh((data) => {

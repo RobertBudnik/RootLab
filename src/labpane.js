@@ -7,8 +7,8 @@ window.LabPane = (() => {
   let st = { phase: 'idle', log: [] }, pre, visible = false, listener = () => {};
   let tabs = [], active = null, nextId = 1, fontSize = DEFAULT_FONT;
   // Only these rooms need a website, so only they get the buttons (target ports).
-  const ROOM_SITES = { http: [8000], enum: [8000], sesje: [8000], pliki: [8000], sqli: [8000], dvwa: [8000, 80], przegladarka: [8000], 'logi-centralne': [8000] };
-  const SITE_NAMES = { 8000: 'company', 80: 'dvwa' };
+  const ROOM_SITES = { http: [8000], enum: [8000], sesje: [8000], pliki: [8000], sqli: [8000], dvwa: [8000, 80], przegladarka: [8000], 'logi-centralne': [8000], 'lata-sqli': [8001] };
+  const SITE_NAMES = { 8000: 'company', 80: 'dvwa', 8001: 'shop' };
   let room = null;
 
   let lastActivity = 0;
@@ -214,7 +214,7 @@ window.LabPane = (() => {
     $('#sitebar').innerHTML = !ports.length ? '' : `<span>${esc(l.siteTitle)}</span>` + ports.map((p) => {
       const url = running && st.sites?.[p];
       return `<button class="ghost small" data-port="${p}"${running ? '' : ' disabled'}>${esc(l[SITE_NAMES[p]])}${icon('external', 14)}</button>` +
-        (url ? `<code>${esc(new URL(url).host)}</code>` : '') + (p === 80 ? `<span class="mut small">${esc(l.training)}</span>` : '');
+        (url ? `<code>${esc(new URL(url).host)}</code>` : '') + (p === 80 ? `<span class="mut small">${esc(l.training)}</span>` : '') + (p === 8001 ? `<span class="small shopnote">${esc(l.shopNote)}</span>` : '');
     }).join('') + (running ? '' : `<span class="mut small">${esc(l.siteOff)}</span>`);
   }
 
