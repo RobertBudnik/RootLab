@@ -147,18 +147,37 @@ window.LabPane = (() => {
     $('#labwarnbtn').textContent = L().extend;
   }
 
+  // The machines are not built yet: the first start needs a download, so the user has to agree first.
+  const needsBuild = () => !!pre && !(pre.built && pre.limactl);
+
+  // The build as three steps, with the time of the current one and the download percent when Lima reports it.
+  const STEPS = ['lima', 'target', 'attacker'];
+  function buildSteps() {
+    const l = L(), at = STEPS.indexOf(st.step?.key), show = st.phase === 'building' && at >= 0;
+    $('#labsteps').hidden = !show;
+    if (!show) return;
+    const pct = st.log.slice(-3).join(' ').match(/(\d{1,3})(?:\.\d+)?\s?%/)?.[1];
+    const min = Math.floor((Date.now() - st.step.at) / 60000);
+    const html = `<b>${esc(l.buildTitle)}</b><ol>${STEPS.map((k, i) => {
+      const s = i < at ? 'done' : i === at ? 'now' : 'todo';
+      const extra = s === 'now' ? [pct && `${pct}%`, min ? l.buildMin(min) : ''].filter(Boolean).join(' · ') : s === 'done' ? l.buildDone : '';
+      return `<li class="${s}"${s === 'now' ? ' aria-current="step"' : ''}>${icon(s === 'done' ? 'checkmark' : s === 'now' ? 'arrow-right' : 'clock', 14)}<span>${esc(l.buildSteps[k])}</span><span class="mut small">${esc(extra)}</span></li>`;
+    }).join('')}</ol><div class="mut small">${esc(l.buildNote)}</div>`;
+    if ($('#labsteps').dataset.html !== html) { $('#labsteps').dataset.html = html; $('#labsteps').innerHTML = html; }
+  }
+
   function render() {
     const l = L(), running = st.phase === 'running';
     const busy = st.phase === 'building' || st.phase === 'starting' || st.phase === 'destroying';
     $('#labstatus').textContent = running ? '' : l[st.phase] || '';
     $('#labip').innerHTML = running ? `<code>${esc(st.session.targetIp)}</code>${st.session.socIp ? ` <span class="mut small">SOC</span> <code>${esc(st.session.socIp)}</code>` : ''}` : '';
-    $('#labstart').textContent = l.start;
+    $('#labstart').textContent = needsBuild() ? l.prepare : l.start;
     $('#labextend').textContent = l.extend;
-    $('#labkill').textContent = l.kill;
+    $('#labkill').textContent = st.preparing ? l.stop : l.kill;
     $('#labstart').hidden = st.phase !== 'idle';
     $('#labtools').hidden = !running;
     renderSites(l, running);
-    $('#labkill').hidden = !(running || (busy && !st.preparing && st.phase !== 'destroying'));
+    $('#labkill').hidden = !(running || (busy && st.phase !== 'destroying'));
     $('#laberr').hidden = !st.error || busy;
     $('#labproblem').textContent = l.problem;
     $('#laberrtext').textContent = st.error || '';
@@ -170,7 +189,8 @@ window.LabPane = (() => {
       // Show the requirements only if something is missing. Otherwise the three first steps.
       $('#labreq').innerHTML = !pre.ok
         ? `<b>${esc(l.requirements)}</b>` + pre.checks.map((c) => `<div class="check ${c.ok ? '' : 'bad'}">${icon(c.ok ? 'checkmark' : 'close', 14)}${esc(c.label)}</div>`).join('')
-        : `<ol class="steps">${l.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>` + (pre.built ? '' : `<div class="mut small">${esc(l.firstRun)}</div>`);
+        : needsBuild() ? `<b>${esc(l.firstTitle)}</b><ul class="steps">${l.firstFacts.map((s) => `<li>${esc(s)}</li>`).join('')}</ul>`
+        : `<ol class="steps">${l.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>`;
       $('#labstart').disabled = !pre.ok;
     }
     $('#termfind').placeholder = l.find;
@@ -180,9 +200,10 @@ window.LabPane = (() => {
     $('#termtabs').hidden = !running;
     if (!running) { $('#termsearch').hidden = true; if (tabs.length) closeAll(); }
     const lead = st.preparing ? `${l.background}\n\n` : '';
-    $('#lablog').textContent = lead + (st.log.length ? st.log.join('\n') : (pre?.ok && st.phase === 'idle' ? '' : l.hint));
+    $('#lablog').textContent = lead + (st.log.length ? st.log.join('\n') : (st.phase === 'idle' ? '' : l.hint));
     $('#lablog').scrollTop = 1e9;
     clock();
+    buildSteps();
     if (running && visible && !tabs.length) makeTab(); else renderTabs();
     listener(st);
   }
@@ -204,12 +225,13 @@ window.LabPane = (() => {
   }
 
   const act = async (fn) => { const p = fn(); setTimeout(refresh, 150); st = await p; render(); };
-  $('#labstart').onclick = () => act(() => lab.start());
+  const prepare = () => act(() => lab.prepare());
+  $('#labstart').onclick = () => (needsBuild() ? prepare() : act(() => lab.start()));
   $('#labrepair').onclick = () => act(() => lab.repair(false));
   $('#labrebuild').onclick = () => act(() => lab.repair(true));
   $('#labextend').onclick = $('#labwarnbtn').onclick = async () => { st = await lab.extend(); render(); };
   $('#labkill').onclick = async () => {
-    if (!confirm(L().killConfirm)) return;
+    if (!confirm(st.preparing ? L().stopConfirm : L().killConfirm)) return;
     st = await lab.destroy(); render();
   };
   $('#sitebar').onclick = async (e) => {
@@ -221,18 +243,21 @@ window.LabPane = (() => {
     if (error) alert(error);
   };
   lab.onChange(refresh);
-  lab.onLog((l) => { st.log.push(l); const el = $('#lablog'); el.textContent += `\n${l}`; el.scrollTop = 1e9; });
+  lab.onLog((l) => { st.log.push(l); const el = $('#lablog'); el.textContent += `\n${l}`; el.scrollTop = 1e9; buildSteps(); });
   lab.onTermData(({ id, d }) => tabs.find((t) => t.id === id)?.term.write(d));
   lab.onTermExit((id) => {
     const tab = tabs.find((t) => t.id === id);
     if (tab) { tab.connected = false; tab.term.write(`\r\n${L().reconnect}\r\n`); }
   });
   new ResizeObserver(resize).observe($('#xterm'));
-  setInterval(clock, 1000);
+  setInterval(() => { clock(); if (st.phase === 'building') buildSteps(); }, 1000);
 
   return {
     refresh,
     render,
+    prepare,
+    // For the learn screen: the lab waits for the user's decision about the download.
+    waiting: () => st.phase === 'idle' && !st.error && !!pre?.ok && needsBuild(),
     setFont: (n) => setFont(n, false),
     onState(fn) { listener = fn; },
     show(on, id = null) { visible = on; room = id; render(); if (on) refresh().then(() => setTimeout(resize, 0)); },
