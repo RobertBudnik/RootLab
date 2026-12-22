@@ -1,6 +1,6 @@
 # RootLab
 
-A macOS app for learning penetration testing and SOC work from zero. Every room has a short lesson and tasks, and you find the answers on real virtual machines that the app sets up on your own Mac. There is no subscription and no cloud account. The interface is in Polish and English. The room content is in Polish for now.
+A macOS app for learning penetration testing and SOC work from zero. Every room has a short lesson and tasks, and you find the answers on real virtual machines that the app sets up on your own Mac. There is no subscription. You need a free RootLab account, and your progress is saved in the cloud. The interface is in Polish and English. The room content is in Polish for now.
 
 ![A room with a running lab: tasks on the left, the attacker machine terminal on the right](docs/img/room-lab.png)
 
@@ -10,7 +10,7 @@ A macOS app for learning penetration testing and SOC work from zero. Every room 
 - **A lab on your Mac.** An attacker machine with Kali tools, a target with services that are vulnerable on purpose, and a SOC server with logs. They run in a private network that your home network cannot see.
 - **The SOC path is one case.** You investigate a break-in on the web01 server: first the logs, then a traffic recording and data sent out through DNS, and finally a list of indicators of compromise and a report.
 - **Tools that check your work.** Detection rules, the IOC list, the incident report and the penetration test report are graded on the lab machines. The tool tells you what is missing, but it does not give you the answer.
-- **Progress like in a game.** XP, six ranks, a daily streak with an evening reminder, 16 badges, a leaderboard on this computer and an optional global one, and a test that lets you skip the Fundamentals.
+- **Progress like in a game.** XP, six ranks, a daily streak with an evening reminder, 16 badges, a global leaderboard that you can leave, and a test that lets you skip the Fundamentals.
 - **Comfort.** Room search, notes in every room, keyboard shortcuts, light and dark themes, larger text and high contrast.
 
 | Roadmap | SOC room | Profile |
@@ -78,7 +78,9 @@ Available commands: `preflight`, `start`, `status`, `extend`, `soc`, `destroy`.
 - The machines run in Lima's `user-v2` network, without a bridge to Wi-Fi and without port forwarding. They are not visible from the local network.
 - A firewall on every machine lets traffic out only to the lab subnet, so you cannot attack anything on the internet from the lab. You have `sudo` on the attacker machine, so this block protects you from mistakes, not from someone who wants to get around it.
 - The target's websites (the company site and DVWA) open in your normal browser through an SSH tunnel on `127.0.0.1`. While the lab is running, every program on this Mac can connect to them.
-- Accounts are local and passwords are stored as scrypt hashes. The global leaderboard is optional. If you join it, only your account name, XP, number of tasks and streak are sent to our Supabase project, and other players can see them. You can leave at any time, which deletes your entry.
+- Accounts are in our Supabase project. It stores your email, nickname, solved tasks, used hints, activity times and room notes, so that you can sign in on another Mac. Only you can read your progress and notes through the app's API. The password goes only to Supabase Auth, which stores a hash; the app keeps a sign-in token on your Mac.
+- Other players see your nickname, XP, number of tasks and streak on the leaderboard. You can turn this off in Settings → Account, which deletes your entry. Your nickname stays reserved for your account.
+- You can delete the account with all its data in Settings.
 
 Attack only the machines of this lab, or systems whose owner has given you written permission.
 

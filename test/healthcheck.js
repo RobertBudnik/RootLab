@@ -264,6 +264,57 @@ endpoint('auth.rejestracja-bez-kodu', async () => {
   const bad = make((u) => (u.includes('/signup') ? reply(200, { id: 'u1' }) : reply(400, { error_code: 'invalid_credentials', msg: 'Invalid login' })));
   await assert.rejects(() => bad.signUp('a@b.c', 'x', 'ala', 'zero'), /Invalid login/);
 });
+endpoint('auth.rejestracja-zerwane-polaczenie', async () => {
+  const { Auth } = require('../lab/auth');
+  const a = new Auth({ url: 'https://x.example', key: 'k'.repeat(30), dir: tmp(), fetchImpl: async (u) => {
+    if (u.includes('/signup')) return { ok: true, status: 200, text: async () => '{"id":"u1"}' };
+    throw new Error('brak sieci');
+  } });
+  assert.deepStrictEqual(await a.signUp('a@b.c', 'x', 'ala', 'zero'), { created: true }, 'konto istnieje, więc bez ekranu z kodem');
+});
+endpoint('chmura.kolumny-w-migracjach', () => {
+  // Pole bez kolumny w bazie psuje cały zapis postępów i logowanie.
+  const dir = path.join(__dirname, '..', 'supabase', 'migrations');
+  const sql = fs.readdirSync(dir).map((f) => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n');
+  withProgress((s) => { for (const k of Object.keys(s.snapshot())) assert(new RegExp(`^\\s*(add column if not exists )?${k}\\s+(jsonb|text|boolean)`, 'm').test(sql), `kolumna ${k} nie istnieje w migracjach`); });
+});
+endpoint('chmura.zapis-bez-kolumny-reviews', async () => {
+  const { Cloud } = require('../lab/cloud');
+  const bodies = [], c = new Cloud();
+  c.call = async (_m, _r, { body }) => { bodies.push(body); if ('reviews' in body) throw new Error("Could not find the 'reviews' column of 'progress' in the schema cache"); };
+  await c.saveProgress('t', 'u1', { solved: { a: 1 }, reviews: { b: 1 } });
+  assert.strictEqual(bodies.length, 2); assert(!('reviews' in bodies[1])); assert.deepStrictEqual(bodies[1].solved, { a: 1 });
+  await c.saveProgress('t', 'u1', { solved: {}, reviews: {} });
+  assert.strictEqual(bodies.length, 3, 'kolejny zapis od razu bez kolumny');
+  c.call = async () => { throw new Error('inny błąd'); };
+  await assert.rejects(() => c.saveProgress('t', 'u1', {}), /inny błąd/);
+});
+endpoint('lab.ostrzezenia-przed-koncem', async () => {
+  const l = new Lab({ dataDir: tmp(), scenarioDir: path.join(__dirname, '..', 'lab', 'scenarios', 'poligon') });
+  const warns = []; let destroyed = 0;
+  l.on('warn', (m) => warns.push(m)); l.destroy = async () => { destroyed++; };
+  const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
+  const MIN = 60000;
+  l.phase = 'running';
+  l.arm(Date.now() + 60 * MIN); assert.strictEqual(l.warnTimers.length, 2, 'godzina: dwa ostrzeżenia');
+  l.arm(Date.now() + 10 * MIN + 30); await wait(80);
+  assert.deepStrictEqual(warns, [10], 'ostrzeżenie na 10 minut przed końcem');
+  l.arm(Date.now() + 5 * MIN); await wait(20);
+  assert.deepStrictEqual(warns, [10, 5], 'mało czasu od razu: ostrzeżenie teraz');
+  // Mac spał dłużej niż sesja: lab dostaje 10 minut, zamiast zniknąć.
+  l.writeSession({ expiresAt: Date.now() - 30 * MIN }); l.arm(Date.now() - 30 * MIN); await wait(40);
+  assert.strictEqual(destroyed, 0, 'po uśpieniu lab nie znika od razu');
+  assert(l.readSession().expiresAt > Date.now() + 9 * MIN);
+  l.arm(Date.now() + 20); await wait(60);
+  assert.strictEqual(destroyed, 1, 'zwykły koniec czasu sprząta');
+  clearTimeout(l.timer); l.warnTimers.forEach(clearTimeout);
+});
+endpoint('ustawienia.ranking', () => {
+  const st = new Settings(tmp(), 'pl');
+  assert.strictEqual(st.data.ranking, true); st.set({ ranking: false }); assert.strictEqual(st.data.ranking, false);
+  const ipc = fs.readFileSync(path.join(__dirname, '..', 'lab', 'ipc.js'), 'utf8');
+  assert(/if \(settings\.data\.ranking\) await cloud\.pushRanking[\s\S]{0,120}else await cloud\.leaveRanking/.test(ipc), 'wyłączony udział usuwa wpis');
+});
 endpoint('bezpieczenstwo.konfiguracja-okna', () => {
   const root = path.join(__dirname, '..');
   const csp = fs.readFileSync(path.join(root, 'src', 'index.html'), 'utf8').match(/Content-Security-Policy" content="([^"]+)"/)[1];
