@@ -116,12 +116,13 @@ async function fetchUpdate(onProgress) {
 
 // A separate process replaces the app when RootLab has closed. If something goes wrong,
 // the old version comes back. The new one is checked again just before the swap; if a file is missing
-// or changed, the old version stays. The arguments are passed separately, so paths with spaces are safe.
+// or changed, the old version stays. It also stays when someone has opened it again in the meantime,
+// because a running app must not lose its files. The arguments are passed separately, so paths with spaces are safe.
 const SWAP = `
 pid=$1 app=$2 new=$3 dir=$4 relaunch=$5
 for _ in $(seq 1 600); do kill -0 "$pid" 2>/dev/null || break; sleep 0.1; done
 old="$dir/RootLab-old.app"
-if /usr/bin/codesign --verify --deep --strict "$new" && mv "$app" "$old"; then
+if /usr/bin/codesign --verify --deep --strict "$new" && ! pgrep -qf -- "$app/Contents/MacOS/" && mv "$app" "$old"; then
   if mv "$new" "$app"; then rm -rf "$old"; else mv "$old" "$app"; fi
 fi
 [ "$relaunch" = 1 ] && open "$app"

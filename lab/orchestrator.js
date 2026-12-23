@@ -61,7 +61,9 @@ function limaFits(bin) {
   try {
     const real = fs.realpathSync(bin), key = `${real}:${fs.statSync(real).mtimeMs}`;
     if (!limaChecked.has(key)) {
-      const { status, stdout } = spawnSync(bin, ['--version'], { encoding: 'utf8', timeout: 5000 });
+      const { status, stdout, error } = spawnSync(bin, ['--version'], { encoding: 'utf8', timeout: 5000 });
+      // Slow right after the Mac starts, not wrong: rejecting it would make recover() lose a running lab.
+      if (error?.code === 'ETIMEDOUT') { limaChecked.set(key, runsNatively(real)); return limaChecked.get(key); }
       const major = String(stdout).match(/version v?(\d+)\./)?.[1];
       // A build from source may have no number; such a version is newer than the minimum.
       limaChecked.set(key, status === 0 && (major === undefined || Number(major) >= LIMA_MIN_MAJOR) && runsNatively(real));

@@ -660,6 +660,8 @@ endpoint('lab.wersja-limy', () => {
   const fake = (name, text, code = 0) => { const f = path.join(dir, name); fs.writeFileSync(f, `#!/bin/sh\necho '${text}'\nexit ${code}\n`, { mode: 0o755 }); return f; };
   assert(limaFits(fake('a', 'limactl version 2.3.1'))); assert(limaFits(fake('b', 'limactl version HEAD-abc')));
   assert(!limaFits(fake('c', 'limactl version 1.2.1'))); assert(!limaFits(fake('d', 'zepsuta', 1))); assert(!limaFits(path.join(dir, 'brak')));
+  const slow = path.join(dir, 'wolna'); fs.writeFileSync(slow, '#!/bin/sh\nexec sleep 7\n', { mode: 0o755 });
+  assert(limaFits(slow), 'wolna odpowiedź to nie zła Lima');
 });
 endpoint('lab.proxy-dla-obrazow', async () => {
   const keep = [process.env.HTTPS_PROXY, process.env.https_proxy]; delete process.env.HTTPS_PROXY; delete process.env.https_proxy;
@@ -681,11 +683,14 @@ endpoint('aktualizacja.podmiana', () => {
     fs.copyFileSync('/usr/bin/true', path.join(dir, 'Contents', 'MacOS', 'x'));
     assert.strictEqual(spawnSync('/usr/bin/codesign', ['--force', '--sign', '-', dir]).status, 0, 'podpis testowy');
   };
-  for (const broken of [false, true]) {
+  for (const broken of [false, true, 'otwarta']) {
     const root = tmp(), app = path.join(root, 'Moja App.app'), dir = path.join(root, 'up'), next = path.join(dir, 'app', 'RootLab.app');
     bundle(app, 'stara'); bundle(next, 'nowa');
-    if (broken) fs.rmSync(path.join(next, 'Contents', 'Resources', 'v')); // system usunął plik
+    if (broken === true) fs.rmSync(path.join(next, 'Contents', 'Resources', 'v')); // system usunął plik
+    // Ktoś otworzył starą wersję, zanim doszło do podmiany.
+    const open = broken === 'otwarta' && require('child_process').spawn('/bin/sleep', ['30'], { argv0: path.join(app, 'Contents', 'MacOS', 'x') });
     spawnSync('/bin/bash', ['-c', SWAP, 'x', '99999999', app, next, dir, '0']);
+    if (open) open.kill();
     assert.strictEqual(fs.readFileSync(path.join(app, 'Contents', 'Resources', 'v'), 'utf8'), broken ? 'stara' : 'nowa');
     assert(!fs.existsSync(dir), 'folder aktualizacji posprzątany');
   }
