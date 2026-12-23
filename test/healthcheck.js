@@ -303,9 +303,33 @@ endpoint('aktualizacja.nowa-nazwa-repo', () => {
   for (const repo of ['RootLab', 'try_hack_me_for_beginners', 'inna-nazwa.2']) assert(releaseFile(`https://github.com/RobertBudnik/${repo}/${file}`), repo);
   for (const bad of [`https://github.com/ktos/RootLab/${file}`, `http://github.com/RobertBudnik/RootLab/${file}`, `https://github.com.zlo.pl/RobertBudnik/RootLab/${file}`,
     `https://githubXcom/RobertBudnik/RootLab/${file}`, `https://github.com/RobertBudnik/../ktos/${file}`, `https://github.com/RobertBudnik/RootLab/releases/download/../../../ktos/x.zip`,
-    'https://github.com/RobertBudnik/RootLab/archive/main.zip', `https://zlo.pl/?https://github.com/RobertBudnik/RootLab/${file}`]) assert(!releaseFile(bad), bad);
+    'https://github.com/RobertBudnik/RootLab/archive/main.zip', `https://github.com/RobertBudnik/RootLab/releases/download/%2e%2e/%2E%2E/%2e%2e/%2e%2e/ktos/x/${file}`, `https://zlo.pl/?https://github.com/RobertBudnik/RootLab/${file}`]) assert(!releaseFile(bad), bad);
   const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'lab', 'updater.js'), 'utf8');
   assert(src.includes('api.github.com/repositories/${REPO_ID}/'), 'wydania szukane po numerze repo, nie po nazwie');
+});
+endpoint('aktualizacja.ponawianie', async () => {
+  // Ponowienie pyta GitHuba o świeże dane, a licznik porażek zeruje się po sukcesie i przy nowym sprawdzeniu.
+  const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'app.js'), 'utf8');
+  const code = src.slice(src.indexOf('let updateFails = 0;'), src.indexOf('lab.onUpdateProgress('));
+  const els = {}, results = [];
+  let checks = 0, version = '9.0.0';
+  const lab = {
+    checkUpdate: async () => { checks++; return { version, url: 'x', install: true, ready: false }; },
+    downloadUpdate: async () => (results.shift() ? { version } : { error: 'x' }),
+  };
+  const checkUpdate = new Function('lab', 't', '$', `${code}; return checkUpdate;`)(lab, () => I18N.pl, (id) => (els[id] ||= {}));
+  const click = () => els['#updatebtn'].onclick(), label = () => els['#updatebtn'].textContent;
+  await checkUpdate(); await click();
+  assert.strictEqual(label(), I18N.pl.tryAgain); assert.strictEqual(checks, 1);
+  version = '9.0.1'; results.push(true); await click();
+  assert.strictEqual(checks, 2, 'ponowienie sprawdza wydanie jeszcze raz');
+  assert.strictEqual(els['#updatetext'].textContent, I18N.pl.updateReady('9.0.1'));
+  for (let round = 0; round < 2; round++) {
+    await checkUpdate();
+    await click(); assert.strictEqual(label(), I18N.pl.tryAgain, `runda ${round}`);
+    await click(); assert.strictEqual(label(), I18N.pl.tryAgain, `runda ${round}`);
+    await click(); assert.strictEqual(label(), I18N.pl.download, 'strona GitHuba dopiero po trzeciej porażce');
+  }
 });
 endpoint('teksty.bez-martwych', () => {
   const fs = require('fs'), path = require('path'), vm = require('vm');

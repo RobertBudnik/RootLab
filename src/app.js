@@ -808,7 +808,7 @@ let updateFails = 0;
 let updating = null; // the version that is being downloaded now
 async function checkUpdate() {
   if (updating) return;
-  const u = await lab.checkUpdate();
+  let u = await lab.checkUpdate();
   if (!u) return;
   const bar = (text, label, onclick) => {
     $('#updatetext').textContent = text;
@@ -823,12 +823,15 @@ async function checkUpdate() {
   const install = async () => {
     updating = u.version;
     bar(t().updating(u.version, 0));
+    // Another try: ask GitHub again, because the file of the release may have changed.
+    if (updateFails) { u = await lab.checkUpdate() || u; updating = u.version; }
     const r = await lab.downloadUpdate();
     updating = null;
-    if (!r.error) return ready();
+    if (!r.error) { updateFails = 0; return ready(); }
     // The first failure is usually the network: try again here. The web page is the last resort.
     if (++updateFails < 3) bar(t().updateRetry, t().tryAgain, install); else manual(t().updateFail);
   };
+  updateFails = 0;
   bar(t().update(u.version), t().updateNow, install);
 }
 lab.onUpdateProgress((pct) => { if (updating) $('#updatetext').textContent = t().updating(updating, pct); });
