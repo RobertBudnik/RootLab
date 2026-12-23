@@ -26,7 +26,8 @@ const downloadOk = (url) => (process.env.ROOTLAB_RELEASES_URL
   ? new URL(url).origin === new URL(FEED).origin
   : releaseFile(url));
 // A release file of any repository of the same owner, so that a new name is not a problem.
-const releaseFile = (url) => new RegExp(`^https://github\\.com/${REPO.split('/')[0]}/[\\w.-]+/releases/download/[^?#]+$`).test(url) && !url.includes('..');
+// No % in the address: %2e%2e also means “..” and could lead to another owner.
+const releaseFile = (url) => new RegExp(`^https://github\\.com/${REPO.split('/')[0]}/[\\w.-]+/releases/download/[\\w./-]+$`).test(url) && !url.includes('..');
 
 const newer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
 
