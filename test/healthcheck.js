@@ -296,6 +296,17 @@ endpoint('repo.jedna-nazwa', () => {
   assert.deepStrictEqual([...new Set(names)], ['RobertBudnik/RootLab']);
   assert(read('README.md').includes(`raw.githubusercontent.com/${names[0]}/main/scripts/install.sh`));
 });
+endpoint('aktualizacja.nowa-nazwa-repo', () => {
+  // Zmiana nazwy repo nie może odebrać przycisku „Zaktualizuj”, a obcy adres nie może przejść.
+  const { releaseFile } = require('../lab/updater');
+  const file = 'releases/download/v9.9.9/RootLab-9.9.9-arm64-mac.zip';
+  for (const repo of ['RootLab', 'try_hack_me_for_beginners', 'inna-nazwa.2']) assert(releaseFile(`https://github.com/RobertBudnik/${repo}/${file}`), repo);
+  for (const bad of [`https://github.com/ktos/RootLab/${file}`, `http://github.com/RobertBudnik/RootLab/${file}`, `https://github.com.zlo.pl/RobertBudnik/RootLab/${file}`,
+    `https://githubXcom/RobertBudnik/RootLab/${file}`, `https://github.com/RobertBudnik/../ktos/${file}`, `https://github.com/RobertBudnik/RootLab/releases/download/../../../ktos/x.zip`,
+    'https://github.com/RobertBudnik/RootLab/archive/main.zip', `https://zlo.pl/?https://github.com/RobertBudnik/RootLab/${file}`]) assert(!releaseFile(bad), bad);
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'lab', 'updater.js'), 'utf8');
+  assert(src.includes('api.github.com/repositories/${REPO_ID}/'), 'wydania szukane po numerze repo, nie po nazwie');
+});
 endpoint('teksty.bez-martwych', () => {
   const fs = require('fs'), path = require('path'), vm = require('vm');
   const read = (f) => fs.readFileSync(path.join(__dirname, '..', 'src', f), 'utf8');

@@ -16,12 +16,17 @@ const run = promisify(execFile);
 // Through Chromium, which knows the proxy and the certificates set in macOS.
 const get = (url, opts) => net.fetch(url, { cache: 'no-store', credentials: 'omit', ...opts });
 const REPO = 'RobertBudnik/RootLab';
+// GitHub's number of the repository. It stays the same when the repository gets a new name; the name
+// does not, and a renamed repository once left every installed copy without the “Update” button.
+const REPO_ID = 1494493701;
 const APP_ID = 'pl.rootlab.app';
 // ROOTLAB_RELEASES_URL replaces the source only for tests (a local server with a release).
-const FEED = process.env.ROOTLAB_RELEASES_URL || `https://api.github.com/repos/${REPO}/releases/latest`;
+const FEED = process.env.ROOTLAB_RELEASES_URL || `https://api.github.com/repositories/${REPO_ID}/releases/latest`;
 const downloadOk = (url) => (process.env.ROOTLAB_RELEASES_URL
   ? new URL(url).origin === new URL(FEED).origin
-  : url.startsWith(`https://github.com/${REPO}/releases/download/`));
+  : releaseFile(url));
+// A release file of any repository of the same owner, so that a new name is not a problem.
+const releaseFile = (url) => new RegExp(`^https://github\\.com/${REPO.split('/')[0]}/[\\w.-]+/releases/download/[^?#]+$`).test(url) && !url.includes('..');
 
 const newer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
 
@@ -146,4 +151,4 @@ function restart() {
 // The user cancelled closing: the update is installed at the next exit, without a restart.
 const cancelRestart = () => { relaunch = false; };
 
-module.exports = { check, download, restart, cancelRestart, newer, SWAP };
+module.exports = { check, download, restart, cancelRestart, newer, SWAP, releaseFile };
