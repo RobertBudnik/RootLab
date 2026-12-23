@@ -804,6 +804,7 @@ function enter() {
 
 // The new version bar. An installed app downloads it by itself and is replaced after a
 // restart; from source or from a .dmg image the button opens the release page on GitHub.
+let updateFails = 0;
 let updating = null; // the version that is being downloaded now
 async function checkUpdate() {
   if (updating) return;
@@ -819,13 +820,16 @@ async function checkUpdate() {
   const ready = () => bar(t().updateReady(u.version), t().restart, () => lab.restartUpdate());
   if (u.ready) return ready();
   if (!u.install) return manual(t().update(u.version));
-  bar(t().update(u.version), t().updateNow, async () => {
+  const install = async () => {
     updating = u.version;
     bar(t().updating(u.version, 0));
     const r = await lab.downloadUpdate();
     updating = null;
-    if (r.error) manual(t().updateFail); else ready();
-  });
+    if (!r.error) return ready();
+    // The first failure is usually the network: try again here. The web page is the last resort.
+    if (++updateFails < 3) bar(t().updateRetry, t().tryAgain, install); else manual(t().updateFail);
+  };
+  bar(t().update(u.version), t().updateNow, install);
 }
 lab.onUpdateProgress((pct) => { if (updating) $('#updatetext').textContent = t().updating(updating, pct); });
 setInterval(checkUpdate, 6 * 60 * 60 * 1000); // a new release also without restarting the app

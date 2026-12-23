@@ -89,6 +89,7 @@ window.I18N = {
     version: (v) => `RootLab ${v}`, update: (v) => `Jest nowa wersja ${v}.`, download: 'Pobierz',
     updateNow: 'Zaktualizuj', updating: (v, p) => `Pobieram wersję ${v}: ${p}%`, restart: 'Uruchom ponownie',
     updateReady: (v) => `Wersja ${v} jest gotowa. Zainstaluje się po ponownym uruchomieniu RootLab.`,
+    updateRetry: 'Nie udało się pobrać aktualizacji. Sprawdź internet i spróbuj ponownie.', tryAgain: 'Spróbuj ponownie',
     updateFail: 'Nie udało się pobrać aktualizacji. Możesz pobrać ją ręcznie.',
     errors: {
       saveFail: 'Nie udało się zapisać pliku. Wybierz inny folder.',
@@ -248,6 +249,7 @@ window.I18N = {
     version: (v) => `RootLab ${v}`, update: (v) => `Version ${v} is available.`, download: 'Download',
     updateNow: 'Update', updating: (v, p) => `Downloading version ${v}: ${p}%`, restart: 'Restart',
     updateReady: (v) => `Version ${v} is ready. It installs when RootLab restarts.`,
+    updateRetry: 'The update could not be downloaded. Check your internet connection and try again.', tryAgain: 'Try again',
     updateFail: 'The update could not be downloaded. You can download it manually.',
     errors: {
       saveFail: 'Could not save the file. Pick another folder.',
