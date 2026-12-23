@@ -15,6 +15,10 @@ class Offline extends Error {
   constructor(cause) { super('offline'); this.name = 'Offline'; this.cause = cause; }
 }
 
+// Supabase refused the session itself. Its answers carry an error code; a wrong API key or a page
+// from a company proxy does not, and those must not sign anyone out.
+const rejected = (e) => [400, 401, 403].includes(e.status) && !!e.code;
+
 function loadConfig() {
   const env = { url: process.env.ROOTLAB_SUPABASE_URL, key: process.env.ROOTLAB_SUPABASE_KEY };
   if (env.url && env.key) return env;
@@ -47,7 +51,7 @@ class Auth {
   get user() { return this.session?.user || null; }
 
   async call(method, route, { body, token } = {}) {
-    let res;
+    let res, text;
     try {
       res = await this.fetch(this.url + route, {
         method,
@@ -55,8 +59,8 @@ class Auth {
         body: body === undefined ? undefined : JSON.stringify(body),
         signal: AbortSignal.timeout(TIMEOUT),
       });
-    } catch (e) { throw new Offline(e); } // DNS, timeout, no internet
-    const text = await res.text();
+      text = await res.text();
+    } catch (e) { throw new Offline(e); } // DNS, timeout, no internet, a connection cut in the middle
     let data = null;
     try { data = text ? JSON.parse(text) : null; } catch { data = text; }
     if (!res.ok) {
@@ -72,6 +76,7 @@ class Auth {
   }
 
   _store(auth) {
+    if (!auth?.access_token || !auth.user) throw new Offline(new Error('unexpected answer')); // e.g. a Wi-Fi login page
     this.session = {
       access: auth.access_token,
       refresh: auth.refresh_token,
@@ -79,10 +84,12 @@ class Auth {
       user: { id: auth.user.id, email: auth.user.email, nick: auth.user.user_metadata?.nick || null },
     };
     this.saved = { refresh: this.session.refresh, id: this.session.user.id };
-    fs.mkdirSync(path.dirname(this.file), { recursive: true });
-    const file = this.safe ? { enc: this.safe.encryptString(this.saved.refresh).toString('base64'), id: this.saved.id } : this.saved;
-    fs.writeFileSync(`${this.file}.tmp`, JSON.stringify(file), { mode: 0o600 });
-    fs.renameSync(`${this.file}.tmp`, this.file);
+    try {
+      fs.mkdirSync(path.dirname(this.file), { recursive: true });
+      const file = this.safe ? { enc: this.safe.encryptString(this.saved.refresh).toString('base64'), id: this.saved.id } : this.saved;
+      fs.writeFileSync(`${this.file}.tmp`, JSON.stringify(file), { mode: 0o600 });
+      fs.renameSync(`${this.file}.tmp`, this.file);
+    } catch { /* a full disk: the session works until the app closes */ }
     return this.session;
   }
 
@@ -123,24 +130,39 @@ class Auth {
 
   async recover(email) { await this.call('POST', '/auth/v1/recover', { body: { email } }); }
 
-  // Verify the recovery code, then set the new password with the session it gives.
+  // Verify the recovery code, then set the new password with the session it gives. The code works
+  // only once, so the session is kept in memory for another try when the password is refused.
+  // The user is signed in only after the password has been changed.
   async resetPassword(email, token, password) {
-    const data = await this.call('POST', '/auth/v1/verify', { body: { type: 'recovery', email, token } });
-    const s = this._store(data);
-    await this.call('PUT', '/auth/v1/user', { token: s.access, body: { password } });
-    return { user: s.user };
+    const key = `${email}\n${token}`;
+    if (this.recovery?.key !== key) {
+      const data = await this.call('POST', '/auth/v1/verify', { body: { type: 'recovery', email, token } });
+      if (!data?.access_token) throw new Offline(new Error('unexpected answer'));
+      this.recovery = { key, data, sent: null };
+    }
+    const r = this.recovery;
+    try {
+      await this.call('PUT', '/auth/v1/user', { token: r.data.access_token, body: { password } });
+    } catch (e) {
+      if (e instanceof Offline) r.sent = password; // the answer was lost, the change may have been made
+      if (e.status === 401 || e.status === 403) this.recovery = null;
+      if (!(e.code === 'same_password' && r.sent === password)) throw e;
+    }
+    this.recovery = null;
+    return { user: this._store(r.data).user };
   }
 
   // Check the current password by signing in again (Supabase has no
-  // "verify current password" endpoint). Throws badPass on a wrong one; an
-  // Offline error still propagates as offline.
+  // "verify current password" endpoint). Throws badPass on a wrong one; any
+  // other error (offline, too many attempts) goes on unchanged.
   async verifyPassword(password) {
+    if (!this.user?.email) await this.token(); // after an offline start only the saved token is known
     const email = this.user?.email;
     if (!email) throw Object.assign(new Error('badPass'), { status: 401 });
     try {
       await this.call('POST', '/auth/v1/token?grant_type=password', { body: { email, password } });
     } catch (e) {
-      if (e instanceof Offline) throw e;
+      if (e.code !== 'invalid_credentials' && !/invalid login/i.test(e.message)) throw e;
       throw Object.assign(new Error('badPass'), { status: 401 });
     }
   }
@@ -167,19 +189,26 @@ class Auth {
       const data = await this.call('POST', '/auth/v1/token?grant_type=refresh_token', { body: { refresh_token: this.saved.refresh } });
       return this._store(data).user;
     } catch (e) {
-      if (e instanceof Offline) throw e;
+      if (!rejected(e)) throw e instanceof Offline ? e : new Offline(e); // too many attempts and the like: keep the token
       this._forget(); // token rejected: a real logout
       return null;
     }
   }
 
-  // A fresh access token for authenticated requests; refreshes when near expiry.
+  // A fresh access token for authenticated requests; refreshes when near expiry. When the server
+  // refuses the refresh token, it is forgotten and noSession tells the caller to ask for a sign-in.
   async token() {
     if (this.session && this.session.exp > Date.now()) return this.session.access;
     const refresh = this.session?.refresh || this.saved?.refresh;
     if (!refresh) throw Object.assign(new Error('noSession'), { status: 401 });
-    const data = await this.call('POST', '/auth/v1/token?grant_type=refresh_token', { body: { refresh_token: refresh } });
-    return this._store(data).access;
+    try {
+      const data = await this.call('POST', '/auth/v1/token?grant_type=refresh_token', { body: { refresh_token: refresh } });
+      return this._store(data).access;
+    } catch (e) {
+      if (!rejected(e)) throw e;
+      this._forget();
+      throw Object.assign(new Error('noSession'), { status: 401 });
+    }
   }
 
   // Delete the account for good, through the delete-account edge function

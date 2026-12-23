@@ -543,6 +543,193 @@ endpoint('ipc.akcje-uzytkownika', () => {
   } finally { process.env.HOME = home; }
 });
 
+// ---- usterki z przeglądu całej aplikacji ----
+const { Auth, Offline } = require('../lab/auth');
+// Atrapa serwera: odpowiedź dla każdej ścieżki to [status, treść], funkcja albo Error (brak sieci).
+const server = (routes) => async (url, { body } = {}) => {
+  const key = Object.keys(routes).find((k) => url.includes(k));
+  const r = typeof routes[key] === 'function' ? routes[key](body && JSON.parse(body)) : routes[key];
+  if (!r || r instanceof Error) throw r || new Error(`brak trasy: ${url}`);
+  return { ok: r[0] < 400, status: r[0], text: async () => (typeof r[1] === 'string' ? r[1] : JSON.stringify(r[1])) };
+};
+const signed = (over = {}) => ({ access_token: 'a', refresh_token: 'r2', expires_in: 3600, user: { id: 'u1', email: 'x@example.com' }, ...over });
+const newAuth = (routes) => {
+  const dir = tmp();
+  fs.writeFileSync(path.join(dir, 'sesja.json'), JSON.stringify({ refresh: 'r1', id: 'u1' }));
+  return new Auth({ dir, url: 'https://serwer.test', key: 'k'.repeat(30), fetchImpl: server(routes) });
+};
+endpoint('konto.odrzucona-sesja', async () => {
+  const route = 'grant_type=refresh_token';
+  let a = newAuth({ [route]: [400, { error_code: 'refresh_token_not_found', msg: 'x' }] });
+  await assert.rejects(() => a.token(), /noSession/);
+  assert(!a.saved && !fs.existsSync(a.file), 'odrzucony token znika');
+  // Te odpowiedzi nie mówią nic o tokenie, więc nie wolno wylogować.
+  for (const r of [[429, { error_code: 'over_request_rate_limit', msg: 'x' }], [403, '<html>proxy</html>'], [401, { message: 'Invalid API key' }], [200, '<html>Wi-Fi</html>'], [502, ''], new Error('sieć')]) {
+    a = newAuth({ [route]: r });
+    await assert.rejects(() => a.token());
+    await assert.rejects(() => a.restore(), Offline);
+    assert(a.saved && fs.existsSync(a.file), `token zostaje po ${r[0] || r.message}`);
+  }
+});
+endpoint('konto.reset-hasla', async () => {
+  let codes = 0, put = [422, { error_code: 'same_password', msg: 'x' }];
+  const a = newAuth({ '/auth/v1/verify': () => (++codes === 1 ? [200, signed()] : [403, { error_code: 'otp_expired', msg: 'x' }]), '/auth/v1/user': () => put });
+  await assert.rejects(() => a.resetPassword('x@example.com', '123456', 'stare'), (e) => e.code === 'same_password');
+  assert(!a.session && a.saved.refresh === 'r1', 'przed zmianą hasła nikt nie jest zalogowany');
+  put = new Error('sieć');
+  await assert.rejects(() => a.resetPassword('x@example.com', '123456', 'nowe'), Offline);
+  put = [422, { error_code: 'same_password', msg: 'x' }]; // poprzednia zmiana jednak się udała
+  assert.strictEqual((await a.resetPassword('x@example.com', '123456', 'nowe')).user.id, 'u1');
+  assert.strictEqual(codes, 1, 'kod działa tylko raz, więc jest sprawdzany raz');
+});
+endpoint('konto.haslo-przy-limicie-prob', async () => {
+  const a = newAuth({ 'grant_type=refresh_token': [200, signed()], 'grant_type=password': [429, { error_code: 'over_request_rate_limit', msg: 'rate limit' }] });
+  await assert.rejects(() => a.verifyPassword('x'), /rate limit/, 'limit prób to nie złe hasło, a e-mail jest też po starcie offline');
+});
+endpoint('postep.pelna-kopia', () => withProgress((s) => {
+  const q = tasks.find((x) => x.hints.length === 3), id = [...require('../lab/content').REVIEW_IDS][0], now = Date.now();
+  s.hint(q.id); s.hint(q.id); s.skip('podstawy');
+  s.user.reviews[id] = { box: 3, due: now + 1000, at: now - 1000 };
+  s.user.activity = { last: now, days: { '2026-01-02': 120 } };
+  s.note(rooms[0].id, 'z kopii');
+  const dump = JSON.parse(JSON.stringify(s.exportData()));
+  s.load({ id: 'u2', nick: 'druga' }, null);
+  s.note(rooms[0].id, 'x'); s.note(rooms[0].id, ''); // usunięta notatka zostawia ślad
+  const gone = s.user.notes[rooms[0].id].at;
+  s.importData(dump);
+  assert.strictEqual(s.user.hints[q.id], 2); assert.deepStrictEqual(s.user.skipped, ['podstawy']);
+  assert.strictEqual(s.user.reviews[id].box, 3); assert.strictEqual(s.user.activity.days['2026-01-02'], 120);
+  assert(s.user.notes[rooms[0].id].text === 'z kopii' && s.user.notes[rooms[0].id].at > gone, 'notatka nie zniknie przy synchronizacji');
+  // Stary plik i plik z bzdurami.
+  s.load({ id: 'u3', nick: 'trzecia' }, null);
+  s.importData({ format: dump.format, solved: {}, hints: [q.id], skipped: ['obca'], reviews: { [id]: { box: 99, due: 1, at: 1 }, zla: { box: 1, due: 1, at: 1 } }, activity: { days: { zly: 5, '2026-01-03': 1e9 } } });
+  assert.strictEqual(s.user.hints[q.id], 1); assert.deepStrictEqual(s.user.skipped, []); assert.deepStrictEqual(s.user.reviews, {});
+  assert.deepStrictEqual(s.user.activity.days, { '2026-01-03': 86400 });
+}));
+endpoint('postep.pelny-dysk', () => withProgress((s) => {
+  const seen = [], write = s._write;
+  s.onSave = (f) => seen.push(f);
+  s._write = () => { throw new Error('ENOSPC'); };
+  const t = tasks[0];
+  assert(s.answer(t.id, t.answers[0]).ok, 'odpowiedź działa mimo pełnego dysku'); s.save();
+  assert(s.saveFailed && s.user.solved[t.id]);
+  s._write = write; s.save();
+  assert.deepStrictEqual(seen, [true, false], 'okno wie o błędzie i o jego końcu');
+}));
+endpoint('postep.inne-konto-na-tym-macu', () => withProgress((s) => {
+  const t = tasks[0];
+  s.load({ id: 'u1', nick: 'ola' }, null);
+  s.answer(t.id, t.answers[0]);
+  s.merge({ id: 'u2', nick: 'jan' }, null);
+  assert(!s.user.solved[t.id], 'cudze postępy nie przechodzą');
+  s.queued = false;
+  s.merge({ id: 'u1', nick: 'ola' }, null);
+  assert(s.user.solved[t.id] && s.queued, 'niewysłane postępy wracają do właściciela');
+  assert(!fs.existsSync(s._asideFile('u1')), 'odłożony plik znika');
+}));
+const newLab = () => new Lab({ dataDir: tmp(), scenarioDir: path.join(__dirname, '..', 'lab', 'scenarios', 'poligon') });
+const vm = (name, status) => ({ name, status, config: { param: { paOwner: 'pentest-academy' } } });
+endpoint('lab.nieudany-start-zatrzymuje-maszyny', async () => {
+  const l = newLab(), stopped = [];
+  l.limaBin = () => '/x'; l.baseReady = (r) => r === 'target';
+  l.list = async () => [vm('pa-lab-target', 'Running'), vm('pa-lab-attacker', 'Stopped'), vm('pa-base-attacker', 'Running'), vm('pa-base-target', 'Running'), { name: 'pa-lab-soc', status: 'Running', config: {} }, vm('moja', 'Running')];
+  l.limactl = async (a) => { stopped.push(a.at(-1)); assert.deepStrictEqual(a.slice(0, 2), ['stop', '--force']); return { code: 0 }; };
+  l.doStart = async () => { throw new Error('zepsute'); };
+  await assert.rejects(() => l.start(), /zepsute/);
+  assert.deepStrictEqual(stopped, ['pa-lab-target', 'pa-base-attacker'], 'tylko własne, niegotowe i włączone');
+  assert.strictEqual(l.error, 'zepsute'); assert.strictEqual(l.phase, 'idle');
+});
+endpoint('lab.bez-limy-mozna-zamknac', async () => {
+  const l = newLab(); l.limaBin = () => null;
+  l.writeSession({ expiresAt: Date.now() + 1000 });
+  await l.destroy(); assert.strictEqual(l.readSession(), null);
+  l.writeSession({ expiresAt: 1 }); await l.recover(); assert.strictEqual(l.readSession(), null);
+  // Gdy Lima jest, błąd usuwania nie może zniknąć.
+  l.limaBin = () => '/x'; l.remove = async () => { throw new Error('nie usunięto'); };
+  l.writeSession({ expiresAt: 1 });
+  await assert.rejects(() => l.destroy(), /nie usunięto/); assert(l.readSession(), 'ślad po maszynach zostaje');
+});
+endpoint('lab.stary-blad-soc-znika', async () => {
+  const l = newLab(); l.phase = 'running'; l.error = 'stary'; let seen = 'x';
+  l.once('change', () => { seen = l.error; }); l.doSoc = async () => {};
+  await l.enableSoc(); assert.strictEqual(seen, null);
+  assert(/st\.phase !== 'running' \|\| confirm\(L\(\)\.repairConfirm\)/.test(fs.readFileSync(path.join(__dirname, '..', 'src', 'labpane.js'), 'utf8')), 'naprawa działającego labu pyta');
+});
+endpoint('lab.wersja-limy', () => {
+  const { limaFits } = require('../lab/orchestrator'), dir = tmp();
+  const fake = (name, text, code = 0) => { const f = path.join(dir, name); fs.writeFileSync(f, `#!/bin/sh\necho '${text}'\nexit ${code}\n`, { mode: 0o755 }); return f; };
+  assert(limaFits(fake('a', 'limactl version 2.3.1'))); assert(limaFits(fake('b', 'limactl version HEAD-abc')));
+  assert(!limaFits(fake('c', 'limactl version 1.2.1'))); assert(!limaFits(fake('d', 'zepsuta', 1))); assert(!limaFits(path.join(dir, 'brak')));
+});
+endpoint('lab.proxy-dla-obrazow', async () => {
+  const keep = [process.env.HTTPS_PROXY, process.env.https_proxy]; delete process.env.HTTPS_PROXY; delete process.env.https_proxy;
+  try {
+    const l = newLab(), env = (s) => { l.resolveProxy = async () => s; return l.proxyEnv('https://x.test'); };
+    assert.deepStrictEqual(await env('DIRECT'), {});
+    assert.strictEqual((await env('PROXY p.test:3128; DIRECT')).HTTPS_PROXY, 'http://p.test:3128');
+    assert.strictEqual((await env('SOCKS5 p.test:1080')).HTTPS_PROXY, 'socks5://p.test:1080');
+  } finally { ['HTTPS_PROXY', 'https_proxy'].forEach((k, i) => { if (keep[i] !== undefined) process.env[k] = keep[i]; }); }
+});
+endpoint('aktualizacja.podmiana', () => {
+  if (process.platform !== 'darwin') return;
+  const { SWAP } = require('../lab/updater'), { spawnSync } = require('child_process');
+  const bundle = (dir, text) => {
+    fs.mkdirSync(path.join(dir, 'Contents', 'MacOS'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'Contents', 'Info.plist'), '<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleExecutable</key><string>x</string><key>CFBundleIdentifier</key><string>x.test</string></dict></plist>');
+    fs.mkdirSync(path.join(dir, 'Contents', 'Resources'));
+    fs.writeFileSync(path.join(dir, 'Contents', 'Resources', 'v'), text);
+    fs.copyFileSync('/usr/bin/true', path.join(dir, 'Contents', 'MacOS', 'x'));
+    assert.strictEqual(spawnSync('/usr/bin/codesign', ['--force', '--sign', '-', dir]).status, 0, 'podpis testowy');
+  };
+  for (const broken of [false, true]) {
+    const root = tmp(), app = path.join(root, 'Moja App.app'), dir = path.join(root, 'up'), next = path.join(dir, 'app', 'RootLab.app');
+    bundle(app, 'stara'); bundle(next, 'nowa');
+    if (broken) fs.rmSync(path.join(next, 'Contents', 'Resources', 'v')); // system usunął plik
+    spawnSync('/bin/bash', ['-c', SWAP, 'x', '99999999', app, next, dir, '0']);
+    assert.strictEqual(fs.readFileSync(path.join(app, 'Contents', 'Resources', 'v'), 'utf8'), broken ? 'stara' : 'nowa');
+    assert(!fs.existsSync(dir), 'folder aktualizacji posprzątany');
+  }
+});
+endpoint('aplikacja.jedna-instancja-i-proxy', () => {
+  const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+  assert(/requestSingleInstanceLock/.test(read('main.js')) && /whenReady\(\)\.then\(\(\) => \{\s*if \(!first\) return;/.test(read('main.js')), 'druga kopia nic nie uruchamia');
+  for (const f of ['lab/updater.js', 'lab/ipc.js', 'lab/orchestrator.js']) assert(!/await fetch\(/.test(read(f)), `${f}: sieć przez net.fetch, które zna proxy`);
+});
+endpoint('bezpieczenstwo.mniej-danych-publicznych', () => {
+  const sql = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'migrations', '20261223120000_less_public_data.sql'), 'utf8');
+  assert(/grant select \(id, nick\) on public\.profiles to anon, authenticated/.test(sql));
+  assert(/revoke select on public\.ranking from anon;/.test(sql), 'zalogowani potrzebują updated_at do zapisu');
+});
+endpoint('ipc.wylogowanie-bez-internetu', async () => {
+  const home = process.env.HOME;
+  process.env.HOME = tmp();
+  try {
+    const dir = path.join(process.env.HOME, 'Library', 'Application Support', 'pentest-academy-lab'), t = tasks[0];
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'postep.json'), JSON.stringify({ id: 'u1', nick: 'ola', data: {} }));
+    fs.writeFileSync(path.join(dir, 'sesja.json'), JSON.stringify({ refresh: 'r1', id: 'u1' }));
+    const calls = {}, sent = [], add = (name, fn) => { calls[name] = fn; };
+    let reply = new Error('sieć');
+    Object.assign(require.cache['electron-stub'].exports, { ipcMain: { handle: add, on: add }, nativeTheme: {}, powerMonitor: { on: () => {} }, net: { fetch: async (...a) => server({ '/auth/': () => reply })(...a) },
+      BrowserWindow: { getAllWindows: () => [{ webContents: { send: (c, d) => sent.push([c, d]) } }] } });
+    delete require.cache[require.resolve('../lab/ipc')]; // wczytany wcześniej trzyma starą atrapę
+    require('../lab/ipc')();
+    const frame = { url: require('url').pathToFileURL(path.join(__dirname, '..', 'src', 'index.html')).href };
+    const ev = { sender: { mainFrame: frame }, senderFrame: frame }, file = path.join(dir, 'postep.json');
+    calls['user:answer'](ev, t.id, t.answers[0]);
+    assert.deepStrictEqual(await calls['auth:logout'](ev), { unsynced: true });
+    assert(fs.existsSync(file), 'niewysłane postępy zostają');
+    // Serwer kończy sesję: okno dostaje ekran logowania, postępy zostają.
+    reply = [400, { error_code: 'refresh_token_not_found', msg: 'x' }];
+    await calls['auth:sync'](ev); await calls['auth:sync'](ev);
+    const expired = sent.filter(([c]) => c === 'auth:expired');
+    assert.strictEqual(expired.length, 1, 'ekran logowania pokazuje się raz'); assert.strictEqual(expired[0][1].stage, 'login');
+    assert(fs.existsSync(file));
+    assert.strictEqual((await calls['auth:logout'](ev, true)).stage, 'login');
+    assert(!fs.existsSync(file), 'po potwierdzeniu wylogowanie czyści');
+  } finally { process.env.HOME = home; }
+});
+
 // ---- runner ----
 const run = checks.filter((c) => c.name.startsWith(only));
 let failed = 0;

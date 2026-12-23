@@ -235,8 +235,10 @@ window.LabPane = (() => {
   const act = async (fn) => { const p = fn(); setTimeout(refresh, 150); st = await p; render(); };
   const prepare = () => act(() => lab.prepare());
   $('#labstart').onclick = () => (needsBuild() ? prepare() : act(() => lab.start()));
-  $('#labrepair').onclick = () => act(() => lab.repair(false));
-  $('#labrebuild').onclick = () => act(() => lab.repair(true));
+  // The error card can also be about the SOC server while the lab works, so ask before the machines are lost.
+  const repair = (full) => { if (st.phase !== 'running' || confirm(L().repairConfirm)) act(() => lab.repair(full)); };
+  $('#labrepair').onclick = () => repair(false);
+  $('#labrebuild').onclick = () => repair(true);
   $('#labextend').onclick = $('#labwarnbtn').onclick = async () => { st = await lab.extend(); render(); };
   $('#labkill').onclick = async () => {
     if (!confirm(st.preparing ? L().stopConfirm : L().killConfirm)) return;

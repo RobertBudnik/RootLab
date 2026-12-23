@@ -3,7 +3,7 @@
 // a SHA-256 checksum from GitHub, and the app is replaced only after it closes.
 // A file downloaded by the app (and not by a browser) does not get the quarantine mark,
 // so the new version opens without “Open Anyway” in System Settings.
-const { app } = require('electron');
+const { app, net } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
@@ -13,6 +13,8 @@ const { Readable, Transform } = require('stream');
 const { pipeline } = require('stream/promises');
 
 const run = promisify(execFile);
+// Through Chromium, which knows the proxy and the certificates set in macOS.
+const get = (url, opts) => net.fetch(url, { cache: 'no-store', credentials: 'omit', ...opts });
 const REPO = 'RobertBudnik/RootLab';
 const APP_ID = 'pl.rootlab.app';
 // ROOTLAB_RELEASES_URL replaces the source only for tests (a local server with a release).
@@ -44,7 +46,7 @@ let ready = null; // { app, dir, version } the new version, downloaded and check
 let relaunch = false;
 
 async function check() {
-  const res = await fetch(FEED, { headers: { Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(5000) });
+  const res = await get(FEED, { headers: { Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(5000) });
   if (!res.ok) return null;
   const rel = await res.json();
   const version = String(rel.tag_name).replace(/^v/, '');
@@ -58,15 +60,27 @@ async function check() {
 
 const plist = async (appDir, key) => (await run('/usr/bin/plutil', ['-extract', key, 'raw', '-o', '-', path.join(appDir, 'Contents', 'Info.plist')])).stdout.trim();
 
+// The new version waits here for the app to close, which can take days. macOS removes old files from
+// the temporary folder, also from inside an app, so it is not kept there.
+const stageDir = () => path.join(app.getPath('userData'), 'updates');
+
+let job = null;
+const download = (onProgress) => (job ||= fetchUpdate(onProgress).finally(() => { job = null; }));
+
 // Downloads the .zip, checks the checksum, unpacks it and checks that it contains the right version of RootLab.
-async function download(onProgress) {
+async function fetchUpdate(onProgress) {
   if (ready && ready.version === latest?.version) return ready.version;
   if (!latest || !installable()) throw new Error('update-unavailable');
   const { version, url, sha256, size } = latest;
-  const dir = fs.mkdtempSync(path.join(app.getPath('temp'), 'rootlab-update-'));
+  const stage = stageDir();
+  fs.mkdirSync(stage, { recursive: true });
+  for (const name of fs.readdirSync(stage)) { // left after a crash
+    if (path.join(stage, name) !== ready?.dir) fs.rmSync(path.join(stage, name), { recursive: true, force: true });
+  }
+  const dir = fs.mkdtempSync(path.join(stage, 'rootlab-update-'));
   try {
     const zipFile = path.join(dir, 'RootLab.zip');
-    const res = await fetch(url, { signal: AbortSignal.timeout(15 * 60 * 1000) });
+    const res = await get(url, { signal: AbortSignal.timeout(15 * 60 * 1000) });
     if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
     const total = Number(res.headers.get('content-length')) || size || 0;
     const hash = crypto.createHash('sha256');
@@ -101,12 +115,13 @@ async function download(onProgress) {
 }
 
 // A separate process replaces the app when RootLab has closed. If something goes wrong,
-// the old version comes back. The arguments are passed separately, so paths with spaces are safe.
+// the old version comes back. The new one is checked again just before the swap; if a file is missing
+// or changed, the old version stays. The arguments are passed separately, so paths with spaces are safe.
 const SWAP = `
 pid=$1 app=$2 new=$3 dir=$4 relaunch=$5
 for _ in $(seq 1 600); do kill -0 "$pid" 2>/dev/null || break; sleep 0.1; done
 old="$dir/RootLab-old.app"
-if mv "$app" "$old"; then
+if /usr/bin/codesign --verify --deep --strict "$new" && mv "$app" "$old"; then
   if mv "$new" "$app"; then rm -rf "$old"; else mv "$old" "$app"; fi
 fi
 [ "$relaunch" = 1 ] && open "$app"
@@ -130,4 +145,4 @@ function restart() {
 // The user cancelled closing: the update is installed at the next exit, without a restart.
 const cancelRestart = () => { relaunch = false; };
 
-module.exports = { check, download, restart, cancelRestart, newer };
+module.exports = { check, download, restart, cancelRestart, newer, SWAP };

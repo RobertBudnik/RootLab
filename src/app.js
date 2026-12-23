@@ -72,6 +72,12 @@ function badgesPanel() {
       <b>${esc(b.name)}</b><span class="mut small">${esc(b.desc)}</span><span class="sr">${on ? x.badgeGot : x.badgeLocked}</span></li>`; }).join('')}</ul></section>`;
 }
 
+let saveFailed = false;
+function showSaveFailed(failed) {
+  saveFailed = failed;
+  $('#saveerr').hidden = !failed;
+  $('#saveerr').textContent = failed ? errorText('saveFailed') : '';
+}
 function apply(data) {
   const before = profile && data.profile && profile.name === data.profile.name ? profile.badges : null;
   profile = data.profile; paths = data.paths;
@@ -79,6 +85,7 @@ function apply(data) {
   if (before) profile?.badges.filter((id) => !before.includes(id)).forEach((id, i) => setTimeout(() => badgeToast(id), i * 900));
   if (data.unlockShare) unlockShare = data.unlockShare;
   if (currentPath) currentPath = paths.find((p) => p.id === currentPath.id) || null;
+  if (data.saveFailed !== undefined) saveFailed = data.saveFailed;
   if (data.email !== undefined) email = data.email || '';
   if (data.settings) {
     settings = data.settings;
@@ -108,6 +115,7 @@ function statics() {
   $$('#side nav button').forEach((b) => { b.querySelector('.navtext').textContent = b.title = x.nav[b.dataset.view]; });
   if (authOpen) renderAuth();
   setSync(syncState);
+  showSaveFailed(saveFailed);
   LabPane.render();
 }
 
@@ -432,22 +440,33 @@ function socNote(r) {
 }
 
 // Notes: saved shortly after the last key press, and at once when leaving the room.
-let notePending = null, noteTimer = null;
+let notePending = null, noteTimer = null, noteSaving = 0;
 async function flushNote() {
   clearTimeout(noteTimer);
   const job = notePending;
   notePending = null;
   if (!job) return;
-  const res = await lab.note(job.room, job.text);
+  noteSaving++;
+  const res = await lab.note(job.room, job.text).finally(() => { noteSaving--; });
   if (res?.error) { if ($('#notestate')) $('#notestate').textContent = t().noteError; return; }
   profile.notes ||= {};
   if (job.text.trim()) profile.notes[job.room] = { text: job.text, at: Date.now() }; else delete profile.notes[job.room];
   const st = $('#notestate');
   if (st && roomId === job.room) st.textContent = t().noteSaved(new Date().toLocaleTimeString(settings.lang, { hour: '2-digit', minute: '2-digit' }));
 }
+// A newer note came from another Mac: show it, or the next key press would overwrite it with the old text.
+function noteFromCloud() {
+  const f = $('#notetext'), n = profile.notes?.[roomId], text = n?.text || '';
+  if (!f || f.dataset.room !== roomId || notePending || noteSaving || f.value === text) return;
+  const at = f.selectionStart;
+  f.value = text;
+  if (document.activeElement === f) f.setSelectionRange(at, at);
+  $('#notestate').textContent = n ? noteDate(n) : t().notesEmpty;
+}
+const noteDate = (n) => t().noteSaved(new Date(n.at).toLocaleString(settings.lang, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }));
 function notesPanel(r) {
   const x = t(), n = profile.notes?.[r.id];
-  return `<section class="card notes"><div class="between"><b>${icon('note', 16)}${x.notesTitle}</b><span class="mut small" id="notestate">${n ? x.noteSaved(new Date(n.at).toLocaleString(settings.lang, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })) : x.notesEmpty}</span></div>
+  return `<section class="card notes"><div class="between"><b>${icon('note', 16)}${x.notesTitle}</b><span class="mut small" id="notestate">${n ? noteDate(n) : x.notesEmpty}</span></div>
     <textarea class="fi" id="notetext" aria-label="${esc(x.notesTitle)}" spellcheck="false" maxlength="20000" placeholder="${esc(x.notesPh)}">${esc(n?.text || '')}</textarea></section>`;
 }
 
@@ -724,7 +743,15 @@ async function showSettings() {
   };
   if (profile.guest) $('#mkaccount').onclick = openAccount;
   else $('#syncnow').onclick = async () => { const r = await lab.sync(); setSync(r && r.sync ? r.sync : 'synced'); if (view === 'settings') showSettings(); };
-  $('#logout').onclick = async () => { if (!confirm(profile.guest ? t().guestEndConfirm : t().logoutConfirm)) return; applyBoot(await lab.logout()); };
+  $('#logout').onclick = async () => {
+    if (!confirm(profile.guest ? t().guestEndConfirm : t().logoutConfirm)) return;
+    let r = await lab.logout();
+    if (r.unsynced) {
+      if (!confirm(t().logoutUnsynced)) return;
+      r = await lab.logout(true);
+    }
+    applyBoot(r);
+  };
   $('#removeall').onclick = async () => {
     if (!confirm(t().removeAllConfirm)) return;
     await lab.removeAll(); showSettings();
@@ -965,7 +992,7 @@ function wireAuth() {
   const show = (msg, good) => { const e = $('#aerr'); if (e) { e.className = good ? 'good' : 'err'; e.textContent = good ? msg : errorText(msg); } };
   if ($('#aresend')) $('#aresend').onclick = async () => {
     $('#aresend').disabled = true;
-    const r = await lab.resendCode(authEmail);
+    const r = await (authMode === 'reset' ? lab.recover(authEmail) : lab.resendCode(authEmail));
     $('#aresend').disabled = false;
     show(r && r.error ? r.error : a.resent, !(r && r.error));
   };
@@ -1028,7 +1055,17 @@ lab.onRefresh((data) => {
   else if (view === 'path' && currentPath) redraw(() => showPath(currentPath.id));
   else if (view === 'profile') redraw(showProfile);
   else if (view === 'stats') redraw(showStats);
+  else if (view === 'room') noteFromCloud();
 });
+// The server ended the session: the progress stays on this Mac and goes to the account after signing in.
+lab.onExpired(async (data) => {
+  await flushNote();
+  authEmail = email || authEmail;
+  applyBoot(data);
+  const e = $('#aerr');
+  if (e) e.textContent = errorText('noSession');
+});
+lab.onSaveFailed((failed) => showSaveFailed(failed));
 LabPane.onState((st) => {
   $('#labbadge').hidden = st.phase === 'idle' || (st.preparing && st.phase !== 'building');
   $('#labbadge .navtext').textContent = $('#labbadge').title = st.phase === 'running' ? t().labRunning : t().labPreparing;

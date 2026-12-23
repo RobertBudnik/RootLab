@@ -12,7 +12,8 @@ window.I18N = {
     textSizeHint: 'Powiększa cały interfejs.', contrastHint: 'Czerń, biel i wyraźne ramki.', sessionHint: 'Po tym czasie maszyny robocze znikają. W pokoju możesz przedłużyć.',
     backup: 'Kopia postępów', sessionWord: 'Sesja', signedIn: 'Zalogowano w chmurze.',
     cloudAccount: 'Hasło chroni Twoje konto w chmurze.', syncLabel: 'Synchronizacja', syncNow: 'Synchronizuj teraz',
-    logoutConfirm: 'Wylogować się? Postępy są zapisane w chmurze.',
+    logoutConfirm: 'Wylogować się? Postępy zostaną na Twoim koncie w chmurze.',
+    logoutUnsynced: 'Ostatnich postępów nie udało się wysłać do chmury. Jeśli się teraz wylogujesz, znikną z tego Maca na zawsze. Wylogować się mimo to?',
     globalOfflineRank: 'Ranking wymaga połączenia. Jesteś offline — Twoje postępy są zapisane lokalnie.',
     auth: {
       loginTitle: 'Zaloguj się', loginSub: 'Wróć do swojej nauki.',
@@ -91,6 +92,8 @@ window.I18N = {
     updateFail: 'Nie udało się pobrać aktualizacji. Możesz pobrać ją ręcznie.',
     errors: {
       saveFail: 'Nie udało się zapisać pliku. Wybierz inny folder.',
+      saveFailed: 'Postępy nie zapisują się na dysku. Zwolnij miejsce na Macu, zanim zamkniesz RootLab.',
+      noSession: 'Sesja wygasła. Zaloguj się ponownie, Twoje postępy są na tym Macu.', samePass: 'Nowe hasło musi być inne niż poprzednie.',
       nickFormat: 'Nick: 3-20 znaków (litery, cyfry, _ i -).', passShort: 'Hasło musi mieć co najmniej 10 znaków.',
       passCommon: 'To hasło jest zbyt popularne. Wybierz inne.', passPersonal: 'Hasło nie może zawierać nicka ani e-maila.',
       passSimple: 'Dodaj różne znaki: litery, cyfry lub symbole.',
@@ -117,6 +120,7 @@ window.I18N = {
       reconnect: '[Połączenie zakończone - kliknij tutaj, aby połączyć ponownie]',
       problem: 'Coś poszło nie tak.', repair: 'Napraw', repairFull: 'Zbuduj od nowa',
       repairNote: '„Napraw” uruchamia lab od nowa. „Zbuduj od nowa” przebudowuje maszyny (potrzebny internet).',
+      repairConfirm: 'Lab działa. Naprawa usunie maszyny robocze razem z plikami, które na nich masz, i przygotuje je od nowa. Kontynuować?',
       company: 'Otwórz stronę firmy', shop: 'Otwórz swój sklep', shopNote: 'Twój plik sklep.py zniknie po zakończeniu labu. Zapisz poprawkę w notatkach.', dvwa: 'Otwórz DVWA', siteTitle: 'Strona do tego zadania:', siteOff: 'Uruchom lab', training: 'aplikacja treningowa',
       tab: (n) => `Terminal ${n}`, newTab: 'Nowa karta terminala (Cmd+T)', closeTab: 'Zamknij kartę',
       find: 'Szukaj w terminalu', notFound: 'Brak', prev: 'Poprzednie', next: 'Następne', closeFind: 'Zamknij szukanie',
@@ -170,7 +174,8 @@ window.I18N = {
     textSizeHint: 'Makes the whole interface larger.', contrastHint: 'Black, white and clear borders.', sessionHint: 'Working machines are removed after this time. You can extend it in a room.',
     backup: 'Progress backup', sessionWord: 'Session', signedIn: 'Signed in to the cloud.',
     cloudAccount: 'Your password protects your cloud account.', syncLabel: 'Sync', syncNow: 'Sync now',
-    logoutConfirm: 'Sign out? Your progress is saved in the cloud.',
+    logoutConfirm: 'Sign out? Your progress stays on your cloud account.',
+    logoutUnsynced: 'Your latest progress could not be sent to the cloud. If you sign out now, it is removed from this Mac for good. Sign out anyway?',
     globalOfflineRank: 'The leaderboard needs a connection. You are offline — your progress is saved locally.',
     auth: {
       loginTitle: 'Sign in', loginSub: 'Get back to your learning.',
@@ -246,6 +251,8 @@ window.I18N = {
     updateFail: 'The update could not be downloaded. You can download it manually.',
     errors: {
       saveFail: 'Could not save the file. Pick another folder.',
+      saveFailed: 'Your progress is not being saved to the disk. Free up some space before you close RootLab.',
+      noSession: 'Your session has ended. Sign in again, your progress is on this Mac.', samePass: 'The new password must be different from the old one.',
       nickFormat: 'Nickname: 3-20 characters (letters, digits, _ and -).', passShort: 'The password needs at least 10 characters.',
       passCommon: 'That password is too common. Pick another.', passPersonal: 'The password cannot contain your nickname or email.',
       passSimple: 'Add variety: letters, digits or symbols.',
@@ -272,6 +279,7 @@ window.I18N = {
       reconnect: '[Connection closed - click here to reconnect]',
       problem: 'Something went wrong.', repair: 'Repair', repairFull: 'Rebuild',
       repairNote: '“Repair” restarts the lab. “Rebuild” rebuilds the machines (internet needed).',
+      repairConfirm: 'The lab is running. A repair removes the working machines with the files you have on them and prepares new ones. Continue?',
       company: 'Open company site', shop: 'Open your shop', shopNote: 'Your sklep.py file is removed when the lab ends. Save your fix in the notes.', dvwa: 'Open DVWA', siteTitle: 'Website for this task:', siteOff: 'Start the lab', training: 'training app',
       tab: (n) => `Terminal ${n}`, newTab: 'New terminal tab (Cmd+T)', closeTab: 'Close tab',
       find: 'Find in terminal', notFound: 'None', prev: 'Previous', next: 'Next', closeFind: 'Close search',

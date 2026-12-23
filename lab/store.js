@@ -163,6 +163,8 @@ class Progress {
     this.updatedAt = 0;
     this.queued = false;
     this.dirty = false;
+    this.saveFailed = false; // the last write to the disk did not work
+    this.onSave = () => {};  // called when saveFailed changes
     try {
       const c = JSON.parse(fs.readFileSync(this.file, 'utf8'));
       if (c && c.id && c.nick) this._set(c.id, c.nick, c.data || {}, c.updatedAt || 0, !!c.queued);
@@ -178,7 +180,7 @@ class Progress {
       solved: d.solved && typeof d.solved === 'object' ? d.solved : {},
       hints: d.hints && typeof d.hints === 'object' ? d.hints : {},
       notes: d.notes && typeof d.notes === 'object' ? d.notes : {},
-      activity: d.activity && typeof d.activity === 'object' ? d.activity : { last: 0, days: {} },
+      activity: { last: Number(d.activity?.last) || 0, days: { ...d.activity?.days } },
       skipped: Array.isArray(d.skipped) ? d.skipped : [],
       reviews: d.reviews && typeof d.reviews === 'object' ? d.reviews : {},
     };
@@ -192,8 +194,16 @@ class Progress {
   get hasCache() { return !!this.user; }
   get cachedUser() { return this.user ? { id: this.user.id, nick: this.user.name } : null; }
 
+  // Never throws: the progress stays in memory and can still go to the cloud, and the window
+  // shows a warning until a write works again.
   save() {
     if (!this.user) return;
+    let failed = false;
+    try { this._write(); } catch { failed = true; }
+    if (failed !== this.saveFailed) { this.saveFailed = failed; this.onSave(failed); }
+  }
+
+  _write() {
     const c = { id: this.user.id, nick: this.user.name, updatedAt: this.updatedAt, queued: this.queued, data: this.snapshot() };
     fs.mkdirSync(path.dirname(this.file), { recursive: true });
     fs.writeFileSync(`${this.file}.tmp`, JSON.stringify(c), { mode: 0o600 });
@@ -203,12 +213,31 @@ class Progress {
   // A local change happened: stamp it, queue a cloud push, cache to disk.
   _touch() { this.updatedAt = Date.now(); this.queued = true; this.dirty = true; this.save(); }
 
+  // Another account signs in while this one still has changes that the cloud did not get: they are
+  // put aside in a separate file and merged when this account signs in again.
+  _asideFile(id) { return path.join(path.dirname(this.file), `postep-${String(id).replace(/[^\w-]/g, '')}.json`); }
+  _putAside(nextId) {
+    if (!this.user || this.guest || !this.queued || this.user.id === nextId) return;
+    try { fs.writeFileSync(this._asideFile(this.user.id), JSON.stringify(this.snapshot()), { mode: 0o600 }); } catch { /* a full disk */ }
+  }
+  _takeBack() {
+    const file = this._asideFile(this.user.id);
+    let data;
+    try { data = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return; }
+    const u = this.user;
+    this._set(u.id, u.name, mergeData(this.snapshot(), data), 0, false);
+    this._touch();
+    if (!this.saveFailed) fs.rmSync(file, { force: true });
+  }
+
   // Load a user from auth ({ id, nick }) and a cloud progress row (null = fresh account).
   // Used on the first sign-in with an account the cache does not already hold.
   load(authUser, row) {
+    this._putAside(authUser.id);
     this._set(authUser.id, authUser.nick, row || {}, row?.updated_at ? Date.parse(row.updated_at) || 0 : 0, false);
     this.dirty = false;
     this.save();
+    if (!this.guest) this._takeBack();
   }
 
   // Reconcile a cloud row into the in-memory user (same account). Marks the result as
@@ -226,6 +255,7 @@ class Progress {
 
   clear() {
     this.user = null; this.updatedAt = 0; this.queued = false; this.dirty = false;
+    if (this.saveFailed) { this.saveFailed = false; this.onSave(false); }
     try { fs.unlinkSync(this.file); } catch { /* none */ }
   }
 
@@ -249,9 +279,33 @@ class Progress {
     // Notes from the backup are used only where the account has no live note yet.
     u.notes ||= {};
     for (const [id, n] of Object.entries(data.notes && typeof data.notes === 'object' ? data.notes : {})) {
-      if (ROOMS.has(id) && !(u.notes[id] && !u.notes[id].del) && typeof n?.text === 'string' && n.text.trim()) u.notes[id] = { text: n.text.slice(0, NOTE_MAX), at: Number.isFinite(n.at) ? n.at : Date.now() };
+      if (ROOMS.has(id) && !(u.notes[id] && !u.notes[id].del) && typeof n?.text === 'string' && n.text.trim()) {
+        // Newer than the mark of a removed note, or the next sync would remove the restored one.
+        u.notes[id] = { text: n.text.slice(0, NOTE_MAX), at: Math.max(Number.isFinite(n.at) ? Math.min(n.at, Date.now()) : Date.now(), (u.notes[id]?.at || 0) + 1) };
+      }
     }
+    this._importRest(data);
     this._touch();
+  }
+
+  // The parts of a backup besides tasks and notes. Older files have the hints as a list of ids and none of the rest.
+  _importRest(data) {
+    const u = this.user, now = Date.now(), object = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.entries(v) : []);
+    const hints = Array.isArray(data.hints) ? data.hints.map((id) => [id, 1]) : object(data.hints);
+    for (const [id, n] of hints) {
+      const max = TASKS.get(id)?.hints.length;
+      if (max && Number.isInteger(n) && n > 0) u.hints[id] = Math.max(Number(u.hints[id]) || 0, Math.min(n, max));
+    }
+    if (Array.isArray(data.skipped)) u.skipped = [...new Set([...u.skipped, ...data.skipped.filter((id) => MAP.some((p) => p.id === id))])];
+    for (const [id, r] of object(data.reviews)) {
+      const known = BANK_BY_ID.has(id) || (TASKS.has(id) && reviewable(TASKS.get(id)));
+      if (!known || !Number.isInteger(r?.box) || r.box < 0 || r.box > REVIEW_DAYS.length || !Number.isFinite(r.due) || !Number.isFinite(r.at)) continue;
+      const at = Math.min(r.at, now);
+      if (at > (u.reviews[id]?.at || 0)) u.reviews[id] = { box: r.box, due: Math.min(r.due, now + REVIEW_DAYS.at(-1) * DAY_MS), at };
+    }
+    for (const [d, sec] of object(data.activity?.days)) {
+      if (/^\d{4}-\d\d-\d\d$/.test(d) && Number.isFinite(sec) && sec > 0) u.activity.days[d] = Math.max(u.activity.days[d] || 0, Math.min(Math.round(sec), DAY_MS / 1000));
+    }
   }
 
   // A trace of activity (typing in the terminal, an answer). Counts gaps shorter than 5 minutes.
@@ -405,7 +459,7 @@ class Progress {
   // A progress backup the learner can save to a file: no account data, just progress.
   exportData() {
     const u = this.user;
-    return u && { format: 'pentest-academy-profil', version: 1, name: u.name, xp: xpOf(u), solved: u.solved, hints: Object.keys(u.hints), notes: liveNotes(u.notes) };
+    return u && { format: 'pentest-academy-profil', version: 1, name: u.name, xp: xpOf(u), solved: u.solved, hints: u.hints, notes: liveNotes(u.notes), skipped: u.skipped, reviews: u.reviews, activity: u.activity };
   }
 }
 

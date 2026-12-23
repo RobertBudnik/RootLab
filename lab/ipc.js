@@ -1,6 +1,6 @@
 'use strict';
 // The bridge between the orchestrator and the window: IPC, the terminal (node-pty), tasks, cleanup on exit.
-const { app, ipcMain, safeStorage, dialog, powerMonitor, shell, nativeTheme, clipboard, Menu, BrowserWindow, Notification } = require('electron');
+const { app, ipcMain, safeStorage, dialog, powerMonitor, shell, nativeTheme, clipboard, Menu, BrowserWindow, Notification, net, session } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
@@ -31,9 +31,15 @@ module.exports = function registerLab() {
     return fn(e, ...args);
   });
   const on = (channel, fn) => ipcMain.on(channel, (e, ...args) => { if (trusted(e)) fn(e, ...args); });
-  const lab = new Lab({ scenarioDir: unpacked(path.join(__dirname, 'scenarios', 'poligon')) });
+  // Requests go through Chromium, which knows the proxy and the certificates set in macOS (schools, companies).
+  const fetchImpl = (url, opts) => net.fetch(url, { cache: 'no-store', credentials: 'omit', ...opts });
+  const lab = new Lab({
+    scenarioDir: unpacked(path.join(__dirname, 'scenarios', 'poligon')),
+    fetchImpl,
+    resolveProxy: (url) => session.defaultSession.resolveProxy(url),
+  });
   const store = new Progress(lab.dataDir);
-  const auth = new Auth({ dir: lab.dataDir, safe: safeStorage });
+  const auth = new Auth({ dir: lab.dataDir, safe: safeStorage, fetchImpl });
   const settings = new Settings(lab.dataDir, app.getLocale());
   const applySettings = () => {
     lab.lang = settings.data.lang;
@@ -58,7 +64,7 @@ module.exports = function registerLab() {
   // Cloud: the signed-in user's private progress and their public leaderboard row.
   // Local-first: progress is read/written locally and queued; this layer pushes it up
   // and reconciles with the cloud when the connection is available.
-  const cloud = new Cloud();
+  const cloud = new Cloud({ fetchImpl });
   let syncTimer = null;
   let syncState = 'idle'; // idle | syncing | synced | offline | error
   const emitSync = (s) => { syncState = s; send('lab:sync', s); };
@@ -73,26 +79,35 @@ module.exports = function registerLab() {
     const token = await auth.token();
     const row = await cloud.loadProgress(token, user.id);
     store.merge(user, row);
+    const pushed = store.updatedAt;
     await cloud.saveProgress(token, user.id, store.snapshot());
+    // A task solved while the push was on its way stays queued for the next one.
+    if (store.updatedAt === pushed) { store.queued = false; store.dirty = false; store.save(); }
     // Outside the leaderboard the row is removed; repeated at every sync, so an offline choice is not lost.
     if (settings.data.ranking) await cloud.pushRanking(token, user.id, store.globalRow());
     else await cloud.leaveRanking(token, user.id);
-    store.queued = false; store.dirty = false; store.save();
   };
   // Load a freshly signed-in user into memory and reconcile with the cloud.
   const loadProgress = async (user) => { await reconcile(user); emitSync('synced'); };
 
+  // The server ended the session. Progress stays on this Mac; the window asks for a new sign-in,
+  // and signing in to the same account merges it.
+  const expired = () => { emitSync('error'); send('auth:expired', account({ stage: 'login' })); };
+
   // Background sync: updates the indicator, never throws. Used after local changes and on
   // the reconnect retry timer.
   const sync = () => inTurn(async () => {
-    if (!store.user || store.guest || !cloud.configured) return; // a guest's progress stays on this Mac
+    if (!store.user || store.guest || !cloud.configured || !auth.saved) return; // a guest's progress stays on this Mac
     emitSync('syncing');
     const before = JSON.stringify(store.snapshot());
     try {
       await reconcile({ id: store.user.id, nick: store.user.name });
       emitSync('synced');
       if (JSON.stringify(store.snapshot()) !== before) send('user:refresh', account()); // merge changed local data
-    } catch (e) { emitSync(e instanceof Offline ? 'offline' : 'error'); }
+    } catch (e) {
+      if (e.message === 'noSession') expired();
+      else emitSync(e instanceof Offline ? 'offline' : 'error');
+    }
   });
   const syncSoon = () => { clearTimeout(syncTimer); syncTimer = setTimeout(() => sync(), 1500); };
   // Retry on a timer so changes made offline reach the cloud when the connection returns.
@@ -124,7 +139,9 @@ module.exports = function registerLab() {
     if (c.includes('invalid_credentials') || m.includes('invalid login')) return 'badLogin';
     if (c.includes('otp_expired') || (m.includes('token') && (m.includes('expired') || m.includes('invalid')))) return 'badCode';
     if (c.includes('rate') || m.includes('rate limit') || m.includes('security purposes')) return 'tooMany';
+    if (c.includes('same_password')) return 'samePass';
     if (c.includes('weak_password')) return 'passShort';
+    if (m === 'nosession') { expired(); return 'noSession'; }
     if (m === 'badpass') return 'badPass';
     return e.message || 'authFail';
   };
@@ -150,8 +167,9 @@ module.exports = function registerLab() {
   const account = (extra = {}) => ({
     profile: profile(), paths: store.content(settings.data.lang), unlockShare: UNLOCK_SHARE,
     badgeDefs: badges.list(settings.data.lang), settings: settings.data, version: app.getVersion(),
-    email: auth.user?.email || null, ...extra,
+    email: auth.user?.email || null, saveFailed: store.saveFailed, ...extra,
   });
+  store.onSave = (failed) => send('store:save', failed); // the disk is full, or there is room again
   const attempt = (fn) => { try { fn(); return account(); } catch (e) { return { error: e.message }; } };
   handle('user:get', () => account());
 
@@ -230,10 +248,18 @@ module.exports = function registerLab() {
       return account({ stage: 'app' });
     } catch (e) { return { error: authError(e) }; }
   });
-  handle('auth:logout', async () => {
-    await sync(); // push anything queued before clearing the local cache
-    try { await auth.signOut(); } catch { /* sign out locally anyway */ }
-    store.clear();
+  // Signing out removes the progress from this Mac. When it could not be sent, the window asks first
+  // and calls again with force = true.
+  handle('auth:logout', async (_e, force) => {
+    clearTimeout(syncTimer);
+    if (force !== true) {
+      await sync(); // push anything queued before clearing the local cache
+      if (store.user && !store.guest && store.queued) return { unsynced: true };
+    }
+    await inTurn(async () => {
+      try { await auth.signOut(); } catch { /* sign out locally anyway */ }
+      store.clear();
+    });
     emitSync('idle');
     return account({ stage: 'login' });
   });
@@ -248,12 +274,12 @@ module.exports = function registerLab() {
   handle('user:password', async (_e, oldPass, newPass) => {
     const weak = weakReason(newPass, { email: auth.user?.email, nick: store.user?.name });
     if (weak) return { error: weak };
-    try { await auth.changePassword(oldPass, newPass); return { ok: true }; } catch (e) { return { error: authError(e) }; }
+    try { await inTurn(() => auth.changePassword(oldPass, newPass)); return { ok: true }; } catch (e) { return { error: authError(e) }; }
   });
   handle('user:delete', async (_e, pass) => {
     try {
-      await auth.deleteAccount(pass);
-      store.clear();
+      await inTurn(async () => { await auth.deleteAccount(pass); store.clear(); });
+      clearTimeout(syncTimer);
       emitSync('idle');
       return account({ stage: 'login' });
     } catch (e) { return { error: authError(e) }; }
@@ -266,7 +292,7 @@ module.exports = function registerLab() {
   });
   handle('user:onboarded', () => { store.onboarded(); syncSoon(); return account(); });
   // Do not return the whole account: the window saves while the user types and should not be drawn again.
-  handle('user:note', (_e, roomId, text) => { try { store.note(roomId, text); syncSoon(); return { ok: true }; } catch (e) { return { error: e.message }; } });
+  handle('user:note', (_e, roomId, text) => { try { store.note(roomId, text); syncSoon(); return store.saveFailed ? { error: 'saveFailed' } : { ok: true }; } catch (e) { return { error: e.message }; } });
   handle('user:import', async () => {
     const { canceled, filePaths } = await dialog.showOpenDialog({ filters: [{ name: 'JSON', extensions: ['json'] }], properties: ['openFile'] });
     if (canceled) return null;
@@ -396,7 +422,13 @@ module.exports = function registerLab() {
     closeTerm();
     lab.destroy()
       .then(() => { quitting = true; app.quit(); })
-      .catch((err) => dialog.showErrorBox(lab.m('cleanupFail'), err.message));
+      .catch((err) => {
+        // The machines that are left are removed at the next start of the app.
+        const stay = dialog.showMessageBoxSync({ type: 'error', buttons: [lab.m('cancel'), lab.m('quitAnyway')], defaultId: 0, cancelId: 0, message: lab.m('cleanupFail'), detail: err.message });
+        if (stay === 0) { updater.cancelRestart(); return; }
+        quitting = true;
+        app.quit();
+      });
   });
 
   // After the start: clean up after a crash, and go on with a build the user agreed to.

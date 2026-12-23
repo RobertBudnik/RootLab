@@ -9,16 +9,17 @@ const { Offline, loadConfig } = require('./auth');
 const TIMEOUT = 10000;
 
 class Cloud {
-  constructor({ url, key, fetchImpl = fetch } = loadConfig()) {
-    this.url = String(url || '').replace(/\/+$/, '');
-    this.key = String(key || '');
+  constructor({ url, key, fetchImpl = fetch } = {}) {
+    const cfg = loadConfig();
+    this.url = String(url ?? cfg.url ?? '').replace(/\/+$/, '');
+    this.key = String(key ?? cfg.key ?? '');
     this.fetch = fetchImpl;
   }
 
   get configured() { return /^https:\/\//.test(this.url) && this.key.length > 20; }
 
   async call(method, route, { body, token, headers = {} } = {}) {
-    let res;
+    let res, text;
     try {
       res = await this.fetch(this.url + route, {
         method,
@@ -26,8 +27,8 @@ class Cloud {
         body: body === undefined ? undefined : JSON.stringify(body),
         signal: AbortSignal.timeout(TIMEOUT),
       });
+      text = await res.text();
     } catch (e) { throw new Offline(e); }
-    const text = await res.text();
     let data = null;
     try { data = text ? JSON.parse(text) : null; } catch { data = text; }
     if (!res.ok) {

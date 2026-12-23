@@ -34,6 +34,7 @@ module.exports = {
     quitBuild: ['Maszyny budują się w tle.', 'Jeśli zamkniesz teraz, budowa zacznie się od nowa przy następnym uruchomieniu.', 'Przerwij i zamknij'],
     cancel: 'Anuluj',
     cleanupFail: 'Sprzątanie nie powiodło się',
+    quitAnyway: 'Zamknij mimo to',
   },
   en: {
     noLima: 'Lima (limactl) is missing.',
@@ -68,5 +69,6 @@ module.exports = {
     quitBuild: ['The machines are being built in the background.', 'If you quit now, the build starts again on the next launch.', 'Stop and quit'],
     cancel: 'Cancel',
     cleanupFail: 'Cleanup failed',
+    quitAnyway: 'Quit anyway',
   },
 };
