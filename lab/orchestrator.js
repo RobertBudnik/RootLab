@@ -1,6 +1,6 @@
 'use strict';
 // The lab orchestrator: Lima (vz) + two VMs. No dependencies, works in Electron and from the CLI.
-const { spawn } = require('child_process');
+const { spawn, spawnSync } = require('child_process');
 const crypto = require('crypto');
 const { EventEmitter } = require('events');
 const fs = require('fs');
@@ -24,6 +24,7 @@ const MIN_RAM_GB = 8;
 const MIN_MACOS = 13.5; // required by vmType vz
 // Official Lima release, installed into the app folder, without Homebrew and without an administrator password.
 const LIMA_VERSION = '2.3.1';
+const LIMA_MIN_MAJOR = 2; // the templates need Lima 2
 const LIMA_URL = `https://github.com/lima-vm/lima/releases/download/v${LIMA_VERSION}/lima-${LIMA_VERSION}-Darwin-arm64.tar.gz`;
 const LIMA_SHA256 = '79d2b6c357cfd1c4a93ead440d7f545c5b5e159d1c2090c4a2b418cfa4198bc1';
 
@@ -34,14 +35,48 @@ const FALLBACK_IMAGES = {
   attacker: { dir: 'https://cloud.debian.org/images/cloud/trixie/latest/', sums: 'SHA512SUMS', algo: 'sha512', file: 'debian-13-genericcloud-arm64.qcow2' },
 };
 
-function findBin(name, extra = []) {
-  const dirs = [...extra, '/opt/homebrew/bin', '/usr/local/bin', ...(process.env.PATH || '').split(':')];
-  return dirs.map((d) => path.join(d, name)).find((p) => fs.existsSync(p)) || null;
+function findBins(name) {
+  const dirs = ['/opt/homebrew/bin', '/usr/local/bin', ...(process.env.PATH || '').split(':').filter(Boolean)];
+  return [...new Set(dirs.map((d) => path.join(d, name)))].filter((p) => fs.existsSync(p));
+}
+
+// False only for a Mach-O program without arm64 code. An Intel limactl (Homebrew moved from an old Mac)
+// runs under Rosetta, but cannot start arm64 machines with vz.
+function runsNatively(file) {
+  const buf = Buffer.alloc(4096);
+  const fd = fs.openSync(file, 'r');
+  let size;
+  try { size = fs.readSync(fd, buf, 0, buf.length, 0); } finally { fs.closeSync(fd); }
+  const ARM64 = 0x0100000c;
+  if (size >= 8 && buf.readUInt32LE(0) === 0xfeedfacf) return buf.readUInt32LE(4) === ARM64;
+  if (size >= 8 && buf.readUInt32BE(0) === 0xcafebabe) {
+    const slices = Math.min(buf.readUInt32BE(4), 20); // a universal program: 20 bytes about each architecture
+    return Array.from({ length: slices }, (_, i) => buf.readUInt32BE(8 + i * 20)).includes(ARM64);
+  }
+  return true; // a script that starts the real program
+}
+
+const limaChecked = new Map(); // path and date of a limactl -> does it fit
+function limaFits(bin) {
+  try {
+    const real = fs.realpathSync(bin), key = `${real}:${fs.statSync(real).mtimeMs}`;
+    if (!limaChecked.has(key)) {
+      const { status, stdout, error } = spawnSync(bin, ['--version'], { encoding: 'utf8', timeout: 5000 });
+      // Slow right after the Mac starts, not wrong: rejecting it would make recover() lose a running lab.
+      if (error?.code === 'ETIMEDOUT') { limaChecked.set(key, runsNatively(real)); return limaChecked.get(key); }
+      const major = String(stdout).match(/version v?(\d+)\./)?.[1];
+      // A build from source may have no number; such a version is newer than the minimum.
+      limaChecked.set(key, status === 0 && (major === undefined || Number(major) >= LIMA_MIN_MAJOR) && runsNatively(real));
+    }
+    return limaChecked.get(key);
+  } catch { return false; }
 }
 
 class Lab extends EventEmitter {
-  constructor({ scenarioDir, dataDir, sessionMs = SESSION_MS } = {}) {
+  constructor({ scenarioDir, dataDir, sessionMs = SESSION_MS, fetchImpl = (...args) => fetch(...args), resolveProxy = null } = {}) {
     super();
+    this.fetch = fetchImpl;
+    this.resolveProxy = resolveProxy; // (url) => 'PROXY host:port; DIRECT', from the macOS settings
     this.lang = 'pl';
     this.preparing = false;
     this.scenarioDir = scenarioDir || path.join(__dirname, 'scenarios', 'poligon');
@@ -58,9 +93,21 @@ class Lab extends EventEmitter {
     this.step = null; // what is being built now: { key: 'lima' | role, at }
   }
 
-  // Lima installed in the system comes first; otherwise the one downloaded by the app.
+  // Lima installed in the system comes first, if it is new enough and made for this processor;
+  // otherwise the one downloaded by the app.
   limaBin() {
-    return findBin('limactl') || findBin('limactl', [path.join(this.dataDir, 'lima', 'bin')]);
+    const own = path.join(this.dataDir, 'lima', 'bin', 'limactl');
+    return findBins('limactl').find(limaFits) || (fs.existsSync(own) ? own : null);
+  }
+
+  // limactl downloads the images by itself and knows only the proxy from environment variables.
+  async proxyEnv(url) {
+    if (!this.resolveProxy || process.env.HTTPS_PROXY || process.env.https_proxy) return {};
+    const answer = await this.resolveProxy(url).catch(() => '');
+    const [, kind, host] = String(answer).split(';')[0].trim().match(/^(PROXY|HTTPS|SOCKS5?)\s+(\S+)$/) || [];
+    if (!host) return {};
+    const proxy = `${{ PROXY: 'http', HTTPS: 'https' }[kind] || 'socks5'}://${host}`;
+    return { HTTPS_PROXY: proxy, HTTP_PROXY: proxy };
   }
 
   log(line) { this.emit('log', line); }
@@ -68,9 +115,9 @@ class Lab extends EventEmitter {
   setPhase(p) { this.phase = p; if (p !== 'building') this.step = null; this.emit('change'); }
   setStep(key) { this.step = { key, at: Date.now() }; this.emit('change'); }
 
-  run(cmd, args, { quiet = false, allowFail = false } = {}) {
+  run(cmd, args, { quiet = false, allowFail = false, env: extraEnv = {} } = {}) {
     return new Promise((resolve, reject) => {
-      const env = { ...process.env, PATH: `/opt/homebrew/bin:/usr/local/bin:${process.env.PATH}` };
+      const env = { ...process.env, ...extraEnv, PATH: `/opt/homebrew/bin:/usr/local/bin:${process.env.PATH}` };
       const child = spawn(cmd, args, { env, stdio: ['ignore', 'pipe', 'pipe'] });
       this.children.add(child);
       let stdout = '', stderr = '';
@@ -117,7 +164,7 @@ class Lab extends EventEmitter {
   async installLima() {
     this.setStep('lima');
     this.log(this.m('limaGet', LIMA_VERSION));
-    const res = await fetch(LIMA_URL).catch(() => null);
+    const res = await this.fetch(LIMA_URL).catch(() => null);
     if (!res?.ok) throw new Error(this.m('limaFail'));
     const buf = Buffer.from(await res.arrayBuffer());
     if (crypto.createHash('sha256').update(buf).digest('hex') !== LIMA_SHA256) {
@@ -173,10 +220,10 @@ class Lab extends EventEmitter {
     const original = path.join(this.scenarioDir, `${role}.yaml`);
     const text = fs.readFileSync(original, 'utf8');
     const url = text.match(/location: "(https:[^"]+)"/)[1];
-    const head = await fetch(url, { method: 'HEAD' }).catch(() => null);
+    const head = await this.fetch(url, { method: 'HEAD' }).catch(() => null);
     if (head?.status !== 404) return original; // no network: Lima may have the image in its cache
     const f = FALLBACK_IMAGES[role];
-    const res = await fetch(f.dir + f.sums);
+    const res = await this.fetch(f.dir + f.sums);
     const sum = res.ok && (await res.text()).split('\n').map((l) => l.trim().split(/\s+\*?/)).find(([, name]) => name === f.file)?.[0];
     if (!sum) throw new Error(this.m('noImage', role, f.dir));
     this.log(this.m('imageMoved', role, f.dir));
@@ -212,7 +259,7 @@ class Lab extends EventEmitter {
     if (this.phase === 'building') this.setStep(role);
     this.log(this.m('building', role));
     const t0 = Date.now();
-    await this.limactl(['start', `--name=${name}`, '--timeout=45m', await this.template(role)]);
+    await this.limactl(['start', `--name=${name}`, '--timeout=45m', await this.template(role)], { env: await this.proxyEnv(FALLBACK_IMAGES[role].dir) });
     const check = await this.shell(name, 'test -f /var/lib/pa-provisioned', { allowFail: true });
     if (check.code !== 0) {
       const out = await this.shell(name, 'sudo tail -n 40 /var/log/cloud-init-output.log', { allowFail: true });
@@ -231,7 +278,7 @@ class Lab extends EventEmitter {
     this.error = null;
     this.preparing = true;
     this.job = this.doPrepare()
-      .catch((e) => { if (!this.cancelled) this.error = e.message; throw e; })
+      .catch(async (e) => { await this.stopLeftovers(); if (!this.cancelled) this.error = e.message; throw e; })
       .finally(() => { this.job = null; this.preparing = false; if (this.phase === 'building') this.setPhase('idle'); });
     return this.job;
   }
@@ -245,9 +292,24 @@ class Lab extends EventEmitter {
     this.log(this.m('prepared'));
   }
 
+  // After a failed start or build: no machine may keep running without a timer, behind a screen that
+  // says the lab is off. Nothing is deleted. After “Stop”, destroy() does the cleaning, and it waits for
+  // this job, so it must not be called here.
+  async stopLeftovers() {
+    if (this.cancelled || !this.limaBin()) return;
+    const unfinished = ROLES.filter((r) => !this.baseReady(r)).map(base);
+    try {
+      for (const i of await this.list()) {
+        if (this.cancelled) return;
+        if (i.status === 'Stopped' || !this.isOwned(i) || !(i.name.startsWith('pa-lab-') || unfinished.includes(i.name))) continue;
+        await this.limactl(['stop', '--force', i.name], { quiet: true, allowFail: true });
+      }
+    } catch { /* the first error is the one to show */ }
+  }
+
   // Cleans up and starts again; a full repair also rebuilds the base machines.
   async repair(full) {
-    if (full && !(await fetch(LIMA_URL, { method: 'HEAD' }).catch(() => null))) throw new Error(this.m('offline'));
+    if (full && !(await this.fetch(LIMA_URL, { method: 'HEAD' }).catch(() => null))) throw new Error(this.m('offline'));
     if (full) await this.removeAll(); else await this.destroy();
     return this.start();
   }
@@ -278,7 +340,11 @@ class Lab extends EventEmitter {
       this.cancelled = false;
       this.error = null;
       this.job = this.doStart()
-        .catch((e) => { if (!this.cancelled) { this.error = e.message; this.setPhase('idle'); } throw e; })
+        .catch(async (e) => {
+          await this.stopLeftovers();
+          if (!this.cancelled) { this.error = e.message; this.setPhase('idle'); }
+          throw e;
+        })
         .finally(() => { this.job = null; });
     }
     return this.job;
@@ -356,6 +422,7 @@ class Lab extends EventEmitter {
     if (this.phase !== 'running') return Promise.reject(new Error(this.m('noLab')));
     if (!this.socJob) {
       this.socBusy = true;
+      this.error = null; // the message about an earlier try
       this.emit('change');
       this.socJob = this.doSoc()
         .catch((e) => { if (!this.cancelled) this.error = e.message; throw e; })
@@ -443,14 +510,18 @@ class Lab extends EventEmitter {
   // "End and remove": working copies (and unfinished bases). Finished bases stay.
   async destroy() {
     this.cancelled = true;
+    this.error = null;
     for (const c of this.children) c.kill('SIGINT');
     if (this.job) await this.job.catch(() => {});
     if (this.socJob) await this.socJob.catch(() => {});
     this.setPhase('destroying');
     try {
-      for (const role of ALL) {
-        await this.remove(lab(role));
-        if (!this.baseReady(role)) await this.remove(base(role));
+      // Without Lima there is nothing to remove, and an error here would never let the app close.
+      if (this.limaBin()) {
+        for (const role of ALL) {
+          await this.remove(lab(role));
+          if (!this.baseReady(role)) await this.remove(base(role));
+        }
       }
       this.clearSession();
     } finally {
@@ -461,7 +532,7 @@ class Lab extends EventEmitter {
 
   // After the app starts: bring back the timer, or clean up after a crash or when the time is up.
   async recover() {
-    if (!this.limaBin()) return;
+    if (!this.limaBin()) { this.clearSession(); return; }
     const s = this.readSession();
     const labs = (await this.list()).filter((i) => this.isOwned(i) && i.name.startsWith('pa-lab-'));
     if (!labs.length) { this.clearSession(); return; }
@@ -492,4 +563,4 @@ class Lab extends EventEmitter {
   }
 }
 
-module.exports = { Lab, OWNER };
+module.exports = { Lab, OWNER, limaFits };

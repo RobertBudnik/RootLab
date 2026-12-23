@@ -3,6 +3,9 @@ const path = require('path');
 const os = require('os');
 const registerLab = require('./lab/ipc');
 const { Settings } = require('./lab/settings');
+// One RootLab at a time: two copies would overwrite each other's progress and share the machines.
+const first = app.requestSingleInstanceLock();
+if (!first) app.quit();
 function create() {
   const win = new BrowserWindow({
     width: 1440, height: 900, minWidth: 1080, minHeight: 660,
@@ -21,6 +24,7 @@ function create() {
   win.webContents.on('will-attach-webview', (e) => e.preventDefault());
 }
 app.whenReady().then(() => {
+  if (!first) return;
   // Theme from settings before the window opens, so that the wrong colour does not flash.
   nativeTheme.themeSource = new Settings(path.join(os.homedir(), 'Library', 'Application Support', 'pentest-academy-lab'), app.getLocale()).data.theme;
   if (process.platform === 'darwin' && app.dock) app.dock.setIcon(path.join(__dirname, 'build', 'icon.png'));
@@ -35,4 +39,10 @@ app.whenReady().then(() => {
   registerLab();
 });
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
-app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) create(); });
+app.on('activate', () => { if (first && app.isReady() && BrowserWindow.getAllWindows().length === 0) create(); });
+app.on('second-instance', () => {
+  const w = BrowserWindow.getAllWindows()[0];
+  if (!w) { if (app.isReady()) create(); return; }
+  if (w.isMinimized()) w.restore();
+  w.show(); w.focus();
+});
