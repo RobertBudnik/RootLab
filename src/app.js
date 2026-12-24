@@ -711,7 +711,7 @@ async function showSettings() {
       ? row(x.guestTitle, x.guestDesc, `<button class="btn" id="mkaccount">${x.auth.createAccount}</button>`)
       + backup
       + row(x.guestEnd, x.guestEndDesc, `<button class="ghost mid" id="logout">${icon('logout', 16)}${x.guestEnd}</button>`)
-      : row(x.auth.email, esc(email || '—'), '')
+      : row(x.auth.email, `<span id="accemail">${esc(email || '—')}</span>`, '')
       + row(x.nick, esc(profile.name), '')
       + row(x.rankSetting, x.globalJoinText, `<button type="button" class="switch ${settings.ranking ? 'on' : ''}" role="switch" aria-checked="${settings.ranking}" aria-label="${x.rankSetting}" data-set="ranking" data-val="${!settings.ranking}"></button>`)
       + row(x.password, x.cloudAccount, `<button class="ghost mid" id="openpass">${x.changePass}</button>`,
@@ -1063,6 +1063,8 @@ lab.onRefresh((data) => {
   else if (view === 'profile') redraw(showProfile);
   else if (view === 'stats') redraw(showStats);
   else if (view === 'room') noteFromCloud();
+  // Settings are not drawn again: an open password form would lose its text.
+  else if ($('#accemail')) $('#accemail').textContent = email || '—';
 });
 // The server ended the session: the progress stays on this Mac and goes to the account after signing in.
 lab.onExpired(async (data) => {

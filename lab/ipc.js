@@ -99,11 +99,12 @@ module.exports = function registerLab() {
   const sync = () => inTurn(async () => {
     if (!store.user || store.guest || !cloud.configured || !auth.saved) return; // a guest's progress stays on this Mac
     emitSync('syncing');
-    const before = JSON.stringify(store.snapshot());
+    const before = JSON.stringify(store.snapshot()), email = auth.user?.email;
     try {
       await reconcile({ id: store.user.id, nick: store.user.name });
       emitSync('synced');
-      if (JSON.stringify(store.snapshot()) !== before) send('user:refresh', account()); // merge changed local data
+      // The merge changed local data, or the session came back and the e-mail address is known now.
+      if (JSON.stringify(store.snapshot()) !== before || auth.user?.email !== email) send('user:refresh', account());
     } catch (e) {
       if (e.message === 'noSession') expired();
       else emitSync(e instanceof Offline ? 'offline' : 'error');
