@@ -769,6 +769,49 @@ endpoint('ipc.wylogowanie-bez-internetu', async () => {
     assert(!fs.existsSync(file), 'po potwierdzeniu wylogowanie czyści');
   } finally { process.env.HOME = home; }
 });
+// Okno i serwer kont w atrapach. `cloud` odpowiada na zapytania o konto i o postępy.
+const accountIpc = async (saved, cloud, fn) => {
+  const home = process.env.HOME;
+  process.env.HOME = tmp();
+  try {
+    const dir = path.join(process.env.HOME, 'Library', 'Application Support', 'pentest-academy-lab');
+    fs.mkdirSync(dir, { recursive: true });
+    for (const [name, data] of Object.entries(saved)) fs.writeFileSync(path.join(dir, name), JSON.stringify(data));
+    const calls = {}, sent = [], add = (name, f) => { calls[name] = f; };
+    Object.assign(require.cache['electron-stub'].exports, { ipcMain: { handle: add, on: add }, nativeTheme: {}, powerMonitor: { on: () => {} }, net: { fetch: server(cloud) },
+      BrowserWindow: { getAllWindows: () => [{ webContents: { send: (c, d) => sent.push([c, d]) } }] } });
+    delete require.cache[require.resolve('../lab/ipc')];
+    require('../lab/ipc')();
+    const frame = { url: require('url').pathToFileURL(path.join(__dirname, '..', 'src', 'index.html')).href };
+    await fn(calls, { sender: { mainFrame: frame }, senderFrame: frame }, sent);
+  } finally { process.env.HOME = home; }
+};
+endpoint('ipc.email-po-starcie', () => accountIpc(
+  { 'postep.json': { id: 'u1', nick: 'ola', data: {} }, 'sesja.json': { refresh: 'r1', id: 'u1' } },
+  { '/auth/': [200, signed()], '/rest/': [200, []] },
+  async (calls, ev, sent) => {
+    assert.strictEqual((await calls['auth:boot'](ev)).email, null, 'okno otwiera się przed odpowiedzią chmury');
+    await calls['auth:sync'](ev);
+    const fresh = sent.filter(([c]) => c === 'user:refresh');
+    assert.strictEqual(fresh.length, 1, 'adres trafia do okna raz'); assert.strictEqual(fresh[0][1].email, 'x@example.com');
+  }));
+endpoint('ipc.konto-bez-kodu', () => {
+  const ids = {};
+  const open = ({ email }) => [200, signed({ user: { id: ids[email] ||= `u${Object.keys(ids).length + 1}`, email, user_metadata: { nick: email.split('@')[0] } } })];
+  return accountIpc({}, { '/auth/v1/signup': open, 'grant_type=password': open, '/auth/': [200, {}], '/rest/': [200, []] }, async (calls, ev) => {
+    const t = tasks[0], pass = 'Zielony-Rower-48!';
+    let r = await calls['auth:signup'](ev, 'ola@example.com', pass, 'ola', 'basic');
+    assert.strictEqual(r.stage, 'app', 'po rejestracji od razu aplikacja, bez kodu'); assert.strictEqual(r.email, 'ola@example.com');
+    calls['user:answer'](ev, t.id, t.answers[0]);
+    assert(calls['user:get'](ev).profile.xp > 0);
+    await calls['auth:logout'](ev, true);
+    r = await calls['auth:signup'](ev, 'jan@example.com', pass, 'jan', 'basic');
+    assert.strictEqual(r.stage, 'app'); assert.strictEqual(r.profile.name, 'jan'); assert.strictEqual(r.profile.xp, 0, 'każde konto ma własne postępy');
+    await calls['auth:logout'](ev, true);
+    r = await calls['auth:signin'](ev, 'ola@example.com', pass);
+    assert.strictEqual(r.stage, 'app'); assert.strictEqual(r.profile.name, 'ola');
+  });
+});
 
 // ---- runner ----
 const run = checks.filter((c) => c.name.startsWith(only));
